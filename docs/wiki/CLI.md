@@ -176,8 +176,8 @@ below the page pixels repeats the colors with their counts.
 | Color | Kind | What the control is |
 | --- | --- | --- |
 | `#1E6FFF` | `link` | `a`/`area` with a real `href` |
-| `#12A150` | `button` | `button`, submit/button/reset/image inputs, `summary`, `role=button|tab|menuitem|switch` |
-| `#E0930B` | `input` | text inputs, `select`, `textarea`, `contenteditable`, `role=checkbox|radio|textbox|combobox` |
+| `#12A150` | `button` | `button`, submit/button/reset/image inputs, `summary`, `role=button, tab, menuitem, switch` |
+| `#E0930B` | `input` | text inputs, `select`, `textarea`, `contenteditable`, `role=checkbox, radio, textbox, combobox` |
 | `#A855F7` | `js` | a non-native control driven by a click handler or a `javascript:` href |
 | `#6B7280` | `disabled` | `disabled` attribute or `aria-disabled="true"` |
 
