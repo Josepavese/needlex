@@ -186,24 +186,25 @@ text in the packet, so an agent that never reads pixels still gets it:
 
 ```json
 {"visual_capture": {"annotated": true, "body_height": 18420,
- "interactive": {"total": 132, "annotated": true,
+ "interactive": {"total": 132, "captured": 36, "annotated": true,
   "counts": {"link": 120, "button": 8, "input": 4, "js": 2, "disabled": 1},
   "legend": [{"kind": "link", "color": "#1E6FFF", "label": "LINK"}, "..."],
   "elements": [{"ref": "e7", "key": "39daf69d", "kind": "button",
     "tag": "button", "name": "Open navigation.", "scripted": true,
     "rect": {"x": 724, "y": 8, "width": 40, "height": 40}}],
-  "truncated": false, "path": "<state>/visual/.../interactive.json"}}}
+  "truncated": true, "max_elements": 30, "path": "<state>/visual/.../interactive.json"}}}
 ```
 
 Read it as a map, not as an instruction:
 
 1. `body_height` is the page area; `height` includes the legend band, and tiles cover only the page
-2. `total` counts every visible control on the page; `elements` are the ones the capture can show, numbered `e1..eN` in reading order
+2. `total` counts every visible control on the page; `captured` counts the ones inside the capture; `elements` carries the first `render.visual.max_elements` of them, numbered `e1..eN` in reading order
 3. `ref` is valid for this capture only; `key` is a short stable hash of the DOM path, so two captures can be correlated
 4. `scripted: true` marks a native control that also runs JavaScript; `kind` still describes what the control is
 5. `disabled` controls are drawn and counted as `disabled`, never as their native kind
-6. `interactive.path` is the complete list (`interactive.json`); `elements` in the packet is bounded by `render.visual.max_elements`
-7. the map never clicks, types or focuses anything: it reports what the page offers, not an action
+6. `counts` and the legend describe the captured controls, so with `truncated: true` they can exceed the boxes drawn: fewer boxes than controls, never a silent cut
+7. `interactive.path` is `interactive.json`, which carries the whole capture (up to 2,000 controls, `collection_limit`); the packet carries only the bounded head, and `truncated` inside the sidecar means the 2,000-control collection bound was hit
+8. the map never clicks, types or focuses anything: it reports what the page offers, not an action
 
 Capture never runs OCR, never enters ranking, and never clicks or types on the
 page or on the controls it marks. Only a bounded lazy-load scroll precedes a

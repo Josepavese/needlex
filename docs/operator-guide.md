@@ -88,7 +88,7 @@ Render rule:
 11. how long a render waited and why it stopped are visible in `duration_ms` and `network_idle_reason`, so slow or cut captures are diagnosable from the trace alone
 12. `--visual viewport|full|region` captures a raster of the same render: `--visual-region x,y,width,height` or `--visual-selector CSS` address a section, and `--visual-tiles=false` disables tiling. Evidence lands under the state root `visual/` directory with a `visual_capture` manifest in the packet; it is never OCR and never ranking input
 13. `render.visual.max_pixels`, `max_height`, `max_bytes`, `tile_height` and `max_tiles` bound the artifact, and a capture that stops short reports `complete=false` with `capped_by` instead of pretending to be the whole page
-14. `--visual-annotate off` disables the interactive map; `render.visual.annotate` sets the default and `render.visual.max_elements` (default 200) bounds the list carried in the packet. The same directory holds `interactive.json`, the complete map, while tiles and the image contain only the page area plus an optional legend band (`body_height`)
+14. `--visual-annotate off` disables the interactive map; `render.visual.annotate` sets the default and `render.visual.max_elements` (default 200) bounds the list carried in the packet. The same directory holds `interactive.json`, the whole capture up to `collection_limit` (2,000 controls), while tiles and the image contain only the page area plus an optional legend band (`body_height`)
 
 Example benchmark override:
 

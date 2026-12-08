@@ -213,7 +213,7 @@ compact packet then carries `visual_capture` next to the excerpts:
 5. `tiles` are the readable artifact for a tall page
 6. `visual_annotate` is `elements` (default) or `off`: `elements` draws a box in the kind color, a numbered ref and a legend band, while `off` returns a clean image and no map
 7. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a click handler or a `javascript:` href
-8. `visual_capture.interactive` carries the same map as text: `total`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json`
+8. `visual_capture.interactive` carries the same map as text: `total`, `captured`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json` (up to 2,000 controls, `collection_limit`; its own `truncated` reports that bound)
 9. `ref` is valid for one capture; `key` is a stable hash of the DOM path for correlating captures; `body_height` is the page area while `height` includes the legend band
 10. capture is evidence only: no OCR, no ranking input, no clicking or typing
 

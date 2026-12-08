@@ -2,9 +2,11 @@ package rendering
 
 import (
 	"bytes"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
+	"os"
 	"testing"
 )
 
@@ -106,6 +108,72 @@ func TestPrepareInteractiveReportsTruncation(t *testing.T) {
 	}
 	if interactive.MaxElements != 2 {
 		t.Fatalf("max elements must be reported, got %d", interactive.MaxElements)
+	}
+	if interactive.Captured != 4 || len(interactive.Window) != 4 {
+		t.Fatalf("the complete capture must stay available: captured=%d window=%d", interactive.Captured, len(interactive.Window))
+	}
+	if len(interactive.Window) > 0 && interactive.Window[3].Ref != "e4" {
+		t.Fatalf("every captured control keeps its ref, got %q", interactive.Window[3].Ref)
+	}
+	boxed := 0
+	for _, count := range interactive.Counts {
+		boxed += count
+	}
+	if boxed != interactive.Captured {
+		t.Fatalf("counts must describe the capture, not the head: %v captured=%d", interactive.Counts, interactive.Captured)
+	}
+}
+
+func TestInteractiveManifestReportsCollectionTruncation(t *testing.T) {
+	result := testInteractiveResult()
+	result.Truncated = true
+	interactive := prepareInteractive(result, nil, 2)
+	dir := t.TempDir()
+	path, err := writeInteractiveManifest(dir, interactive)
+	if err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	var manifest struct {
+		Truncated bool `json:"truncated"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if !manifest.Truncated {
+		t.Fatal("a collection bound hit must mark the sidecar truncated")
+	}
+}
+
+func TestInteractiveManifestCarriesTheWholeCapture(t *testing.T) {
+	interactive := prepareInteractive(testInteractiveResult(), nil, 2)
+	dir := t.TempDir()
+	path, err := writeInteractiveManifest(dir, interactive)
+	if err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	var manifest struct {
+		Captured  int             `json:"captured"`
+		Truncated bool            `json:"truncated"`
+		Elements  []VisualElement `json:"elements"`
+		Legend    []VisualLegend  `json:"legend"`
+		Counts    map[string]int  `json:"counts"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if manifest.Captured != 4 || len(manifest.Elements) != 4 || manifest.Truncated {
+		t.Fatalf("sidecar = captured %d elements %d truncated %v, want 4/4/false: the packet cap must not mark the sidecar truncated", manifest.Captured, len(manifest.Elements), manifest.Truncated)
+	}
+	if len(manifest.Legend) != 5 || manifest.Counts["link"] == 0 {
+		t.Fatalf("sidecar must carry the color contract: legend %d counts %v", len(manifest.Legend), manifest.Counts)
 	}
 }
 

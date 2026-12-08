@@ -56,10 +56,10 @@ Regola per `visual_capture`:
 6. `tiles` sono l'artifact leggibile di una pagina alta, perche' un consumatore visivo ridimensiona un'immagine multi-megapixel fino a perdere il testo
 7. l'immagine non e' input semantico, non passa da OCR e non entra nel ranking: e' evidenza separata dalla compilazione
 8. quando la cattura e' annotata compare `interactive`, la mappa testuale degli stessi controlli disegnati sull'immagine
-9. `interactive.total` conta tutti i controlli visibili nella pagina; `interactive.elements` contiene quelli dentro la cattura, numerati `e1..eN` in ordine di lettura
+9. `interactive.total` conta tutti i controlli visibili nella pagina; `interactive.captured` conta quelli dentro la cattura; `interactive.elements` ne riporta i primi `render.visual.max_elements`, numerati `e1..eN` in ordine di lettura
 10. ogni elemento porta `ref` (valido solo per questa cattura), `key` (hash stabile del percorso DOM), `kind`, `tag`, `role`, `name`, `href`, `scripted`, `disabled` e `rect` in coordinate pagina
 11. `interactive.legend` fissa il contratto colore-tipo (`link` #1E6FFF, `button` #12A150, `input` #E0930B, `js` #A855F7, `disabled` #6B7280) e `counts` riporta i totali per tipo
-12. `interactive.path` punta a `interactive.json`, la lista completa; `elements` nel packet resta limitato da `render.visual.max_elements`
+12. `interactive.path` punta a `interactive.json`, che riporta l'intera cattura (fino a `collection_limit`, 2.000 controlli); `elements` nel packet resta limitato da `render.visual.max_elements`, e `truncated` dice quando la lista e' tagliata nel packet o, nel sidecar, quando e' stato raggiunto il limite di raccolta
 13. `body_height` e' l'area pagina, `height` include la fascia legenda; `interactive` non e' un'azione e non entra nel ranking
 
 Regola per `evidence`:

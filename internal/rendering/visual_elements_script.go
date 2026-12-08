@@ -6,7 +6,7 @@ package rendering
 // visualElementsScript enumerates actionable controls with their page
 // geometry. It reads only: no listener is attached and nothing is clicked.
 const visualElementsScript = `(() => {
-  const MAX = %d;
+  const COLLECT = %d;
   const WINDOWED = %t;
   const WIN = { x: %f, y: %f, width: %f, height: %f };
   const SEL = 'a[href],area[href],button,input,select,textarea,summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"],[role="switch"],[role="option"],[contenteditable=""],[contenteditable="true"],[onclick]';
@@ -92,7 +92,7 @@ const visualElementsScript = `(() => {
     total += 1;
     const rect = el.getBoundingClientRect();
     if (!overlaps(rect.x + scrollX, rect.y + scrollY, rect.width, rect.height)) continue;
-    if (elements.length >= MAX) { truncated = true; continue; }
+    if (elements.length >= COLLECT) { truncated = true; continue; }
     elements.push({
       key: pathOf(el),
       kind: kindOf(el),

@@ -64,6 +64,7 @@ type VisualLegend struct {
 type VisualInteractive struct {
 	Elements    []VisualElement `json:"elements,omitempty"`
 	Total       int             `json:"total"`
+	Captured    int             `json:"captured,omitempty"`
 	Truncated   bool            `json:"truncated,omitempty"`
 	MaxElements int             `json:"max_elements,omitempty"`
 	Counts      map[string]int  `json:"counts,omitempty"`
@@ -74,6 +75,12 @@ type VisualInteractive struct {
 	// Origin is the capture's top-left in page coordinates: the annotation
 	// transform, not part of the public manifest.
 	Origin VisualRect `json:"-"`
+	// Window is every control inside the capture, including the ones beyond
+	// the packet's max_elements head. It is written to interactive.json only.
+	Window []VisualElement `json:"-"`
+	// CollectionTruncated reports that the page-side collection bound stopped
+	// the scan, so even interactive.json is incomplete.
+	CollectionTruncated bool `json:"-"`
 }
 
 type visualCollectorElement struct {
@@ -102,6 +109,11 @@ type visualCollectorResult struct {
 	ViewportH float64                  `json:"viewport_height"`
 }
 
+// visualCollectionLimit bounds the controls collected inside the capture for
+// the complete sidecar manifest. The packet is smaller; the sidecar is the
+// whole map, up to a bound that keeps one read's memory predictable.
+const visualCollectionLimit = 2000
+
 // collectVisualElements reads the actionable controls of the rendered page.
 // The capture window is passed to the page so a long page spends its element
 // budget on the controls the image can actually show, not on the first ones in
@@ -112,7 +124,11 @@ func collectVisualElements(ctx context.Context, cdp *cdpClient, sessionID string
 	if windowed {
 		window = *clip
 	}
-	expression := fmt.Sprintf(visualElementsScript, maxElements, windowed, window.X, window.Y, window.Width, window.Height)
+	collect := maxElements
+	if collect < visualCollectionLimit {
+		collect = visualCollectionLimit
+	}
+	expression := fmt.Sprintf(visualElementsScript, collect, windowed, window.X, window.Y, window.Width, window.Height)
 	raw, err := cdp.evaluate(ctx, sessionID, expression, false)
 	if err != nil {
 		return visualCollectorResult{}, err
@@ -185,11 +201,6 @@ func prepareInteractive(result visualCollectorResult, clip *VisualRect, maxEleme
 		}
 		return kept[left].Rect.X < kept[right].Rect.X
 	})
-	if len(kept) > maxElements {
-		kept = kept[:maxElements]
-		interactive.Truncated = true
-	}
-	interactive.Truncated = interactive.Truncated || result.Truncated
 	for index := range kept {
 		kept[index].Ref = fmt.Sprintf("e%d", index+1)
 		kind := kept[index].Kind
@@ -198,7 +209,15 @@ func prepareInteractive(result visualCollectorResult, clip *VisualRect, maxEleme
 		}
 		interactive.Counts[kind] += 1
 	}
+	interactive.Window = kept
+	interactive.Captured = len(kept)
 	interactive.Elements = kept
+	if len(kept) > maxElements {
+		interactive.Elements = kept[:maxElements]
+		interactive.Truncated = true
+	}
+	interactive.CollectionTruncated = result.Truncated
+	interactive.Truncated = interactive.Truncated || result.Truncated
 	return interactive
 }
 
@@ -229,10 +248,36 @@ func (rect VisualRect) intersects(other VisualRect) bool {
 		rect.Y < other.Y+other.Height && rect.Y+rect.Height > other.Y
 }
 
+// interactiveManifest is the complete sidecar: the same contract as the
+// packet, with every control the capture window holds instead of its head.
+type interactiveManifest struct {
+	Total           int             `json:"total"`
+	Captured        int             `json:"captured"`
+	Truncated       bool            `json:"truncated,omitempty"`
+	MaxElements     int             `json:"max_elements,omitempty"`
+	CollectionLimit int             `json:"collection_limit,omitempty"`
+	Counts          map[string]int  `json:"counts,omitempty"`
+	Legend          []VisualLegend  `json:"legend,omitempty"`
+	Annotated       bool            `json:"annotated"`
+	Error           string          `json:"error,omitempty"`
+	Elements        []VisualElement `json:"elements,omitempty"`
+}
+
 // writeInteractiveManifest stores the complete map beside the image, because
 // the packet carries only the head of the list.
 func writeInteractiveManifest(dir string, interactive *VisualInteractive) (string, error) {
-	data, err := json.MarshalIndent(interactive, "", "  ")
+	data, err := json.MarshalIndent(interactiveManifest{
+		Total:           interactive.Total,
+		Captured:        interactive.Captured,
+		Truncated:       interactive.CollectionTruncated,
+		MaxElements:     interactive.MaxElements,
+		CollectionLimit: visualCollectionLimit,
+		Counts:          interactive.Counts,
+		Legend:          interactive.Legend,
+		Annotated:       interactive.Annotated,
+		Error:           interactive.Error,
+		Elements:        interactive.Window,
+	}, "", "  ")
 	if err != nil {
 		return "", err
 	}
