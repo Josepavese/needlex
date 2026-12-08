@@ -270,7 +270,7 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 func (r chromiumRenderer) captureInteractive(ctx context.Context, cdp *cdpClient, sessionID string, visual VisualRequest, clip *VisualRect) *VisualInteractive {
 	collectCtx, cancel := context.WithTimeout(ctx, visualCaptureBudget)
 	defer cancel()
-	result, err := collectVisualElements(collectCtx, cdp, sessionID, visual.MaxElements)
+	result, err := collectVisualElements(collectCtx, cdp, sessionID, visual.MaxElements, clip)
 	if err != nil {
 		return &VisualInteractive{
 			Error:  "interactive map unavailable: " + err.Error(),

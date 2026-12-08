@@ -103,8 +103,16 @@ type visualCollectorResult struct {
 }
 
 // collectVisualElements reads the actionable controls of the rendered page.
-func collectVisualElements(ctx context.Context, cdp *cdpClient, sessionID string, maxElements int) (visualCollectorResult, error) {
-	expression := fmt.Sprintf(visualElementsScript, maxElements)
+// The capture window is passed to the page so a long page spends its element
+// budget on the controls the image can actually show, not on the first ones in
+// DOM order.
+func collectVisualElements(ctx context.Context, cdp *cdpClient, sessionID string, maxElements int, clip *VisualRect) (visualCollectorResult, error) {
+	window := VisualRect{}
+	windowed := clip != nil
+	if windowed {
+		window = *clip
+	}
+	expression := fmt.Sprintf(visualElementsScript, maxElements, windowed, window.X, window.Y, window.Width, window.Height)
 	raw, err := cdp.evaluate(ctx, sessionID, expression, false)
 	if err != nil {
 		return visualCollectorResult{}, err

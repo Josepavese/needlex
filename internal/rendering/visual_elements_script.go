@@ -7,6 +7,8 @@ package rendering
 // geometry. It reads only: no listener is attached and nothing is clicked.
 const visualElementsScript = `(() => {
   const MAX = %d;
+  const WINDOWED = %t;
+  const WIN = { x: %f, y: %f, width: %f, height: %f };
   const SEL = 'a[href],area[href],button,input,select,textarea,summary,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"],[role="switch"],[role="option"],[contenteditable=""],[contenteditable="true"],[onclick]';
   const text = (value) => String(value || '').replace(/\s+/g, ' ').trim();
   const nameOf = (el) => {
@@ -75,6 +77,10 @@ const visualElementsScript = `(() => {
   };
   const scrollX = window.scrollX || window.pageXOffset || 0;
   const scrollY = window.scrollY || window.pageYOffset || 0;
+  const windowRect = WINDOWED ? WIN : { x: scrollX, y: scrollY, width: window.innerWidth, height: window.innerHeight };
+  const overlaps = (x, y, width, height) =>
+    x < windowRect.x + windowRect.width && x + width > windowRect.x &&
+    y < windowRect.y + windowRect.height && y + height > windowRect.y;
   const nodes = document.querySelectorAll(SEL);
   const elements = [];
   let total = 0;
@@ -84,8 +90,9 @@ const visualElementsScript = `(() => {
     const el = nodes[index];
     if (!visible(el)) continue;
     total += 1;
-    if (elements.length >= MAX) { truncated = true; continue; }
     const rect = el.getBoundingClientRect();
+    if (!overlaps(rect.x + scrollX, rect.y + scrollY, rect.width, rect.height)) continue;
+    if (elements.length >= MAX) { truncated = true; continue; }
     elements.push({
       key: pathOf(el),
       kind: kindOf(el),

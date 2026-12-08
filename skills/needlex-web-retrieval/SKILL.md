@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.56
+version: v0.1.57
 description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
 ---
 
@@ -227,7 +227,7 @@ Every actionable control inside the capture is outlined on the image in its kind
 | `#6B7280` | `disabled` | `disabled` attribute or `aria-disabled="true"` |
 
 1. Orient before reading: use the map to find the navigation, the primary action and the form the objective needs, then read the compiled text for the content itself.
-2. `total` counts every visible control on the page. `elements` are the ones inside the capture, numbered `e1..eN` in reading order; `truncated: true` means the list hit `render.visual.max_elements` and `interactive.path` (`interactive.json`) holds the complete list.
+2. `total` counts every visible control on the page. `elements` are the ones inside the capture (the element budget is spent on the captured window, not on the first controls in DOM order), numbered `e1..eN` in reading order; `truncated: true` means the list hit `render.visual.max_elements` and `interactive.path` (`interactive.json`) holds the complete list.
 3. `ref` names a control in this capture only. `key` is a short stable hash of the DOM path, so the same control keeps its key across captures: correlate with `key`, never assume `e7` means the same thing later.
 4. `kind` is what the control is; `scripted: true` adds that it also runs JavaScript (`onclick` handler or `javascript:` href). A `disabled` control is drawn and counted as `disabled`, so a dead action is never mistaken for an available one.
 5. `rect` is in page CSS pixels and includes the scroll offset, so it stays meaningful for `viewport`, `full` and `region` captures. `body_height` is the page area and `height` includes the legend band; tiles cover only the page area.
