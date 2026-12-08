@@ -167,9 +167,47 @@ Read the manifest before trusting the image:
 3. `error` reports a capture that could not happen at all, for example a non-HTML surface, a disabled policy, or a selector that matched nothing; the text read still succeeds
 4. `tiles` are the readable artifact for a tall page: a multi-megapixel image is downscaled by vision consumers until body text stops being legible
 
+### Interactive map
+
+By default the capture is also an orientation map: every actionable control in
+the captured area is outlined in its kind color and numbered, and a legend band
+below the page pixels repeats the colors with their counts.
+
+| Color | Kind | What the control is |
+| --- | --- | --- |
+| `#1E6FFF` | `link` | `a`/`area` with a real `href` |
+| `#12A150` | `button` | `button`, submit/button/reset/image inputs, `summary`, `role=button|tab|menuitem|switch` |
+| `#E0930B` | `input` | text inputs, `select`, `textarea`, `contenteditable`, `role=checkbox|radio|textbox|combobox` |
+| `#A855F7` | `js` | a non-native control driven by a click handler or a `javascript:` href |
+| `#6B7280` | `disabled` | `disabled` attribute or `aria-disabled="true"` |
+
+`--visual-annotate off` keeps a clean image and skips the map. The same map is
+text in the packet, so an agent that never reads pixels still gets it:
+
+```json
+{"visual_capture": {"annotated": true, "body_height": 18420,
+ "interactive": {"total": 132, "annotated": true,
+  "counts": {"link": 120, "button": 8, "input": 4, "js": 2, "disabled": 1},
+  "legend": [{"kind": "link", "color": "#1E6FFF", "label": "LINK"}, "..."],
+  "elements": [{"ref": "e7", "key": "39daf69d", "kind": "button",
+    "tag": "button", "name": "Open navigation.", "scripted": true,
+    "rect": {"x": 724, "y": 8, "width": 40, "height": 40}}],
+  "truncated": false, "path": "<state>/visual/.../interactive.json"}}}
+```
+
+Read it as a map, not as an instruction:
+
+1. `body_height` is the page area; `height` includes the legend band, and tiles cover only the page
+2. `total` counts every visible control on the page; `elements` are the ones the capture can show, numbered `e1..eN` in reading order
+3. `ref` is valid for this capture only; `key` is a short stable hash of the DOM path, so two captures can be correlated
+4. `scripted: true` marks a native control that also runs JavaScript; `kind` still describes what the control is
+5. `disabled` controls are drawn and counted as `disabled`, never as their native kind
+6. `interactive.path` is the complete list (`interactive.json`); `elements` in the packet is bounded by `render.visual.max_elements`
+7. the map never clicks, types or focuses anything: it reports what the page offers, not an action
+
 Capture never runs OCR, never enters ranking, and never clicks or types on the
-page. Only a bounded lazy-load scroll precedes a `full` capture. Artifacts are
-pruned with `needlex prune`.
+page or on the controls it marks. Only a bounded lazy-load scroll precedes a
+`full` capture. Artifacts are pruned with `needlex prune`.
 
 Two rendering facts show up in the raster:
 

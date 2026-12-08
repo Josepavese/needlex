@@ -255,7 +255,7 @@ func writeRootUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
   needlex crawl <seed-url> [--json] [--json-mode compact|full] [--config path] [--profile name] [--max-pages N] [--max-depth N] [--same-domain] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
   needlex query <seed-url> --goal text [--assertion statement] [--observe-acquisition] [--json] [--json-mode compact|full] [--config path] [--profile name] [--user-agent ua] [--discovery same_site_links|off] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
-  needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort name] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
+  needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort name] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-annotate elements|off] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
   `+downloadUsage+`
   needlex replay <trace-id> [--json]
   needlex diff <trace-a> <trace-b> [--json]
@@ -292,7 +292,7 @@ func writeQueryUsage(w io.Writer) {
 }
 
 func writeReadUsage(w io.Writer) {
-	writeUsage(w, "needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort minimal|light|balanced|standard|exhaustive] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]")
+	writeUsage(w, "needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort minimal|light|balanced|standard|exhaustive] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-annotate elements|off] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]")
 }
 
 func writeReplayUsage(w io.Writer) {

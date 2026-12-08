@@ -1,0 +1,232 @@
+package rendering
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/josepavese/needlex/internal/platform"
+)
+
+// Interactive map modes. The map is evidence of what a page offers an agent;
+// it never performs an action.
+const (
+	VisualAnnotateOff      = "off"
+	VisualAnnotateElements = "elements"
+)
+
+const (
+	visualKindLink   = "link"
+	visualKindButton = "button"
+	visualKindInput  = "input"
+	visualKindJS     = "js"
+	visualKindOff    = "disabled"
+)
+
+const (
+	visualColorLink     = "#1E6FFF"
+	visualColorButton   = "#12A150"
+	visualColorInput    = "#E0930B"
+	visualColorJS       = "#A855F7"
+	visualColorDisabled = "#6B7280"
+)
+
+// VisualElement is one actionable control found in the rendered DOM, in page
+// coordinates. Ref is the short index drawn on the annotated capture.
+type VisualElement struct {
+	Ref      string     `json:"ref"`
+	Key      string     `json:"key,omitempty"`
+	Kind     string     `json:"kind"`
+	Tag      string     `json:"tag"`
+	Type     string     `json:"type,omitempty"`
+	Role     string     `json:"role,omitempty"`
+	Name     string     `json:"name,omitempty"`
+	Href     string     `json:"href,omitempty"`
+	Scripted bool       `json:"scripted,omitempty"`
+	Disabled bool       `json:"disabled,omitempty"`
+	Rect     VisualRect `json:"rect"`
+}
+
+// VisualLegend is the color contract carried by every surface, so an agent
+// reading only text and an agent reading only the image see the same map.
+type VisualLegend struct {
+	Kind  string `json:"kind"`
+	Color string `json:"color"`
+	Label string `json:"label"`
+}
+
+// VisualInteractive is the manifest of the actionable map: totals per kind,
+// the elements themselves (bounded) and where the complete list lives.
+type VisualInteractive struct {
+	Elements    []VisualElement `json:"elements,omitempty"`
+	Total       int             `json:"total"`
+	Truncated   bool            `json:"truncated,omitempty"`
+	MaxElements int             `json:"max_elements,omitempty"`
+	Counts      map[string]int  `json:"counts,omitempty"`
+	Legend      []VisualLegend  `json:"legend,omitempty"`
+	Path        string          `json:"path,omitempty"`
+	Annotated   bool            `json:"annotated"`
+	Error       string          `json:"error,omitempty"`
+	// Origin is the capture's top-left in page coordinates: the annotation
+	// transform, not part of the public manifest.
+	Origin VisualRect `json:"-"`
+}
+
+type visualCollectorElement struct {
+	Key      string  `json:"key"`
+	Kind     string  `json:"kind"`
+	Tag      string  `json:"tag"`
+	Type     string  `json:"type"`
+	Role     string  `json:"role"`
+	Name     string  `json:"name"`
+	Href     string  `json:"href"`
+	Scripted bool    `json:"scripted"`
+	Disabled bool    `json:"disabled"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	Width    float64 `json:"width"`
+	Height   float64 `json:"height"`
+}
+
+type visualCollectorResult struct {
+	Elements  []visualCollectorElement `json:"elements"`
+	Total     int                      `json:"total"`
+	Truncated bool                     `json:"truncated"`
+	ScrollX   float64                  `json:"scroll_x"`
+	ScrollY   float64                  `json:"scroll_y"`
+	ViewportW float64                  `json:"viewport_width"`
+	ViewportH float64                  `json:"viewport_height"`
+}
+
+// collectVisualElements reads the actionable controls of the rendered page.
+func collectVisualElements(ctx context.Context, cdp *cdpClient, sessionID string, maxElements int) (visualCollectorResult, error) {
+	expression := fmt.Sprintf(visualElementsScript, maxElements)
+	raw, err := cdp.evaluate(ctx, sessionID, expression, false)
+	if err != nil {
+		return visualCollectorResult{}, err
+	}
+	var result visualCollectorResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return visualCollectorResult{}, fmt.Errorf("decode interactive map: %w", err)
+	}
+	return result, nil
+}
+
+// interactiveLegend is the single source of the color contract.
+func interactiveLegend() []VisualLegend {
+	return []VisualLegend{
+		{Kind: visualKindLink, Color: visualColorLink, Label: "LINK"},
+		{Kind: visualKindButton, Color: visualColorButton, Label: "BUTTON"},
+		{Kind: visualKindInput, Color: visualColorInput, Label: "INPUT"},
+		{Kind: visualKindJS, Color: visualColorJS, Label: "JS"},
+		{Kind: visualKindOff, Color: visualColorDisabled, Label: "DISABLED"},
+	}
+}
+
+// prepareInteractive keeps the controls the capture can actually show,
+// numbers them in reading order, and reports what it had to leave out.
+func prepareInteractive(result visualCollectorResult, clip *VisualRect, maxElements int) *VisualInteractive {
+	interactive := &VisualInteractive{
+		Total:       result.Total,
+		MaxElements: maxElements,
+		Legend:      interactiveLegend(),
+		Counts:      map[string]int{},
+	}
+	if maxElements <= 0 {
+		maxElements = 200
+	}
+	window := VisualRect{
+		X:      result.ScrollX,
+		Y:      result.ScrollY,
+		Width:  result.ViewportW,
+		Height: result.ViewportH,
+	}
+	if clip != nil {
+		window = *clip
+	}
+	interactive.Origin = VisualRect{X: window.X, Y: window.Y}
+	kept := make([]VisualElement, 0, min(len(result.Elements), maxElements))
+	for _, item := range result.Elements {
+		rect := VisualRect{X: item.X, Y: item.Y, Width: item.Width, Height: item.Height}
+		if rect.Width < 4 || rect.Height < 4 {
+			continue
+		}
+		if !rect.intersects(window) {
+			continue
+		}
+		kept = append(kept, VisualElement{
+			Key:      visualElementKey(item.Key),
+			Kind:     normalizeVisualKind(item.Kind),
+			Tag:      item.Tag,
+			Type:     item.Type,
+			Role:     item.Role,
+			Name:     strings.TrimSpace(item.Name),
+			Href:     item.Href,
+			Scripted: item.Scripted,
+			Disabled: item.Disabled,
+			Rect:     rect,
+		})
+	}
+	sort.SliceStable(kept, func(left, right int) bool {
+		if kept[left].Rect.Y != kept[right].Rect.Y {
+			return kept[left].Rect.Y < kept[right].Rect.Y
+		}
+		return kept[left].Rect.X < kept[right].Rect.X
+	})
+	if len(kept) > maxElements {
+		kept = kept[:maxElements]
+		interactive.Truncated = true
+	}
+	interactive.Truncated = interactive.Truncated || result.Truncated
+	for index := range kept {
+		kept[index].Ref = fmt.Sprintf("e%d", index+1)
+		kind := kept[index].Kind
+		if kept[index].Disabled {
+			kind = visualKindOff
+		}
+		interactive.Counts[kind] += 1
+	}
+	interactive.Elements = kept
+	return interactive
+}
+
+func normalizeVisualKind(kind string) string {
+	switch kind {
+	case visualKindLink, visualKindButton, visualKindInput, visualKindJS:
+		return kind
+	default:
+		return visualKindJS
+	}
+}
+
+// visualElementKey is a short, stable identity for a control: the same DOM path
+// yields the same key across captures, unlike the per-capture Ref.
+func visualElementKey(path string) string {
+	if path == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(sum[:4])
+}
+
+func (rect VisualRect) intersects(other VisualRect) bool {
+	if rect.Width <= 0 || rect.Height <= 0 {
+		return false
+	}
+	return rect.X < other.X+other.Width && rect.X+rect.Width > other.X &&
+		rect.Y < other.Y+other.Height && rect.Y+rect.Height > other.Y
+}
+
+// writeInteractiveManifest stores the complete map beside the image, because
+// the packet carries only the head of the list.
+func writeInteractiveManifest(dir string, interactive *VisualInteractive) (string, error) {
+	data, err := json.MarshalIndent(interactive, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return platform.WriteCaptureArtifact(dir, "interactive.json", append(data, '\n'))
+}

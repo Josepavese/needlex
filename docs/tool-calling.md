@@ -101,6 +101,11 @@ Visual evidence:
 6. `tiles` are the readable artifact for a tall page, because vision consumers downscale a multi-megapixel image until text stops being legible
 7. `error` reports a capture that could not happen (non-HTML surface, disabled policy, selector matched nothing); the text read still succeeds
 8. capture never becomes ranking text, never runs OCR, and never clicks or types on the page; only a bounded lazy-load scroll precedes a `full` capture
+9. `visual_annotate` is `elements` (default, from `render.visual.annotate`) or `off`: `elements` draws a colored box and a numbered ref on every actionable control and appends a legend band, while `off` returns a clean image and skips the map
+10. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a click handler or a `javascript:` href, and `disabled` wins over the native kind
+11. the same map is text: `visual_capture.interactive` carries `total`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (ref, key, kind, tag, role, name, href, scripted, disabled, rect) and `path` to the complete `interactive.json`
+12. `ref` is valid for one capture; `key` is a stable hash of the DOM path for correlating captures
+13. `body_height` is the page area and `height` includes the legend band appended below it; tiles cover only the page area
 
 Reading a rendered result:
 1. `signals.content_source` is `dom` when content comes from the rendered DOM, `dom+network` when captured application data also contributed, and `pdf_text` when content came from a PDF's embedded text

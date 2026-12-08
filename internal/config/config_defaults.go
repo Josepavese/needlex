@@ -190,12 +190,14 @@ func DefaultRenderConfig() RenderConfig {
 		NetworkMaxResources:     32,
 		NetworkMaxMessages:      4096,
 		Visual: RenderVisualConfig{
-			Enabled:    true,
-			MaxPixels:  24_000_000,
-			MaxHeight:  20_000,
-			MaxBytes:   12_582_912,
-			TileHeight: 1600,
-			MaxTiles:   24,
+			Enabled:     true,
+			Annotate:    true,
+			MaxPixels:   24_000_000,
+			MaxHeight:   20_000,
+			MaxBytes:    12_582_912,
+			TileHeight:  1600,
+			MaxTiles:    24,
+			MaxElements: 200,
 		},
 	}
 }

@@ -108,6 +108,9 @@ func validateRenderVisual(visual RenderVisualConfig) []error {
 	if visual.MaxTiles <= 0 {
 		errs = append(errs, fmt.Errorf("render.visual.max_tiles must be > 0"))
 	}
+	if visual.MaxElements <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.max_elements must be > 0"))
+	}
 	return errs
 }
 

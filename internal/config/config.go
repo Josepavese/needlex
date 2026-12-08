@@ -141,10 +141,12 @@ type RenderConfig struct {
 // browser-side rasterization inside a measured budget instead of turning an
 // image request into an unbounded allocation.
 type RenderVisualConfig struct {
-	Enabled    bool  `json:"enabled,omitempty"`
-	MaxPixels  int64 `json:"max_pixels,omitempty"`
-	MaxHeight  int   `json:"max_height,omitempty"`
-	MaxBytes   int64 `json:"max_bytes,omitempty"`
-	TileHeight int   `json:"tile_height,omitempty"`
-	MaxTiles   int   `json:"max_tiles,omitempty"`
+	Enabled     bool  `json:"enabled,omitempty"`
+	Annotate    bool  `json:"annotate,omitempty"`
+	MaxPixels   int64 `json:"max_pixels,omitempty"`
+	MaxHeight   int   `json:"max_height,omitempty"`
+	MaxBytes    int64 `json:"max_bytes,omitempty"`
+	TileHeight  int   `json:"tile_height,omitempty"`
+	MaxTiles    int   `json:"max_tiles,omitempty"`
+	MaxElements int   `json:"max_elements,omitempty"`
 }

@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.55
+version: v0.1.56
 description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
 ---
 
@@ -198,7 +198,7 @@ Needle-X compacted the selected documentation page, but the requested data depen
 
 ## Visual Evidence
 
-`read` and `web_read` accept `visual` (`off`, `viewport`, `full`, `region`) and return a `visual_capture` manifest beside the compiled text:
+`read` and `web_read` accept `visual` (`off`, `viewport`, `full`, `region`) and return a `visual_capture` manifest beside the compiled text. By default the image is annotated with an interactive map; `visual_annotate: "off"` (`--visual-annotate off`) returns a clean image and skips the map:
 
 ```json
 {"visual_capture":{"mode":"full","capture":"beyond_viewport","path":".../full.png","format":"png","bytes":4821330,"width":1440,"height":18420,"page_height":18420,"complete":true,"lazy_triggered":true,"tiles":[{"path":".../tile-001.png","y":0,"height":1600}]}}
@@ -213,6 +213,26 @@ Needle-X compacted the selected documentation page, but the requested data depen
 7. Capture is read-only evidence. It never becomes ranking text, it is never OCR, and it never triggers clicks, typing, or scroll gestures beyond a bounded lazy-load pass before a `full` capture.
 8. Artifacts live under the state root `visual/` directory and are pruned with `needlex prune`. In MCP responses the paths are absolute; open the listed file instead of re-capturing.
 9. Two rendering facts are visible in the raster: `position:fixed`/`sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture; and a `visual_selector` on a `display:contents` landmark resolves to the union of its painted descendants instead of failing with a zero box.
+
+### Reading the interactive map
+
+Every actionable control inside the capture is outlined on the image in its kind color, numbered, and summarized by a legend band below the page pixels. The packet carries the same map as text in `visual_capture.interactive`:
+
+| Color | Kind | What the control is |
+| --- | --- | --- |
+| `#1E6FFF` | `link` | `a`/`area` with a real `href` |
+| `#12A150` | `button` | `button`, submit/button/reset/image inputs, `summary`, `role=button|tab|menuitem|switch` |
+| `#E0930B` | `input` | text inputs, `select`, `textarea`, `contenteditable`, `role=checkbox|radio|textbox|combobox` |
+| `#A855F7` | `js` | a non-native control driven by a click handler or a `javascript:` href |
+| `#6B7280` | `disabled` | `disabled` attribute or `aria-disabled="true"` |
+
+1. Orient before reading: use the map to find the navigation, the primary action and the form the objective needs, then read the compiled text for the content itself.
+2. `total` counts every visible control on the page. `elements` are the ones inside the capture, numbered `e1..eN` in reading order; `truncated: true` means the list hit `render.visual.max_elements` and `interactive.path` (`interactive.json`) holds the complete list.
+3. `ref` names a control in this capture only. `key` is a short stable hash of the DOM path, so the same control keeps its key across captures: correlate with `key`, never assume `e7` means the same thing later.
+4. `kind` is what the control is; `scripted: true` adds that it also runs JavaScript (`onclick` handler or `javascript:` href). A `disabled` control is drawn and counted as `disabled`, so a dead action is never mistaken for an available one.
+5. `rect` is in page CSS pixels and includes the scroll offset, so it stays meaningful for `viewport`, `full` and `region` captures. `body_height` is the page area and `height` includes the legend band; tiles cover only the page area.
+6. The map never clicks, types or focuses. It reports what the page offers; the action itself is outside Needle-X.
+7. `interactive.error` means the DOM map could not be read and the image is unannotated; the capture and the text remain valid.
 
 Use visual evidence to confirm a verdict, not to replace reading: the raster proves what the page shows, while chunks, proof spans and `signals` prove what the text says.
 

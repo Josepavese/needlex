@@ -105,3 +105,11 @@ func visualTilesSchema() map[string]any {
 		"description": "Split a tall full-page or region capture into readable vertical tiles (default true). A multi-megapixel image is downscaled by vision consumers until text is illegible, so tiles are the readable artifact.",
 	}
 }
+
+func visualAnnotateSchema() map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"enum":        []string{"elements", "off"},
+		"description": "Annotate the captured image with the interactive map (default elements, from render.visual.annotate). Every actionable control gets a bordered box in its kind color and a numbered ref drawn on the pixels; a legend band below the page pixels names each color and its count. Colors: #1E6FFF link (a/area with a real href), #12A150 button (button, submit inputs, summary, role=button/tab/menuitem), #E0930B input (text inputs, select, textarea, contenteditable, role=checkbox/radio/textbox/combobox), #A855F7 js (non-native control driven by a click handler or javascript: href), #6B7280 disabled (disabled attribute or aria-disabled=true). The packet's visual_capture.interactive carries the same list as text plus legend, counts and per-element ref, key, kind, tag, role, name, href, scripted flag and rect in page coordinates; the complete list is written to interactive.json beside the image. Refs are valid for this capture only: correlate captures with key, a stable hash of the DOM path. Use off for a clean image.",
+	}
+}

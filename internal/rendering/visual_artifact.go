@@ -28,18 +28,21 @@ type visualShot struct {
 	degradeReason string
 }
 
-// captureVisualShot captures the PNG once. A PNG over the byte budget is
-// re-encoded locally instead of captured again: one CDP round trip is both
-// cheaper and deterministic, and the downgrade is still reported.
-func captureVisualShot(ctx context.Context, cdp *cdpClient, sessionID string, mode VisualMode, clip *VisualRect, maxBytes int64) (visualShot, error) {
+// captureVisualPNG captures the PNG once. Everything after it (annotation,
+// byte-budget downgrade) works on those pixels instead of asking Chrome for a
+// second shot.
+func captureVisualPNG(ctx context.Context, cdp *cdpClient, sessionID string, mode VisualMode, clip *VisualRect) ([]byte, error) {
 	shotCtx, cancel := context.WithTimeout(ctx, visualCaptureBudget)
 	defer cancel()
-	pngData, err := cdpCaptureScreenshot(shotCtx, cdp, sessionID, mode, clip)
-	if err != nil {
-		return visualShot{}, err
-	}
+	return cdpCaptureScreenshot(shotCtx, cdp, sessionID, mode, clip)
+}
+
+// finalizeVisualShot applies the byte budget. A PNG over budget is re-encoded
+// locally instead of captured again: one CDP round trip is both cheaper and
+// deterministic, and the downgrade is still reported.
+func finalizeVisualShot(pngData []byte, maxBytes int64) visualShot {
 	if maxBytes <= 0 || int64(len(pngData)) <= maxBytes {
-		return visualShot{data: pngData, format: "png"}, nil
+		return visualShot{data: pngData, format: "png"}
 	}
 	if jpegData, encodeErr := encodeVisualJPEG(pngData); encodeErr == nil && int64(len(jpegData)) < maxBytes {
 		return visualShot{
@@ -47,14 +50,14 @@ func captureVisualShot(ctx context.Context, cdp *cdpClient, sessionID string, mo
 			format:        "jpeg",
 			degraded:      true,
 			degradeReason: "png_over_byte_budget",
-		}, nil
+		}
 	}
 	return visualShot{
 		data:          pngData,
 		format:        "png",
 		degraded:      true,
 		degradeReason: "over_byte_budget",
-	}, nil
+	}
 }
 
 func cdpCaptureScreenshot(ctx context.Context, cdp *cdpClient, sessionID string, mode VisualMode, clip *VisualRect) ([]byte, error) {
@@ -108,14 +111,18 @@ func writeVisualCapture(dir string, mode VisualMode, format string, data []byte)
 }
 
 // writeVisualTiles slices a tall capture into readable frames. Each tile keeps
-// the full width so reading order stays intact.
-func writeVisualTiles(dir string, data []byte, tileHeight, maxTiles int) ([]VisualTile, error) {
+// the full width so reading order stays intact, and bodyHeight excludes the
+// legend band appended by annotation.
+func writeVisualTiles(dir string, data []byte, bodyHeight, tileHeight, maxTiles int) ([]VisualTile, error) {
 	imageData, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
 	bounds := imageData.Bounds()
 	width, height := bounds.Dx(), bounds.Dy()
+	if bodyHeight > 0 && bodyHeight < height {
+		height = bodyHeight
+	}
 	if tileHeight < visualTileMinHeight {
 		return nil, fmt.Errorf("tile height %d is below %d", tileHeight, visualTileMinHeight)
 	}

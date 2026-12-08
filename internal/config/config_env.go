@@ -30,6 +30,9 @@ func (c *Config) ApplyEnv(env map[string]string) error {
 	if err := applyBool(env, "NEEDLEX_RENDER_VISUAL_ENABLED", &c.Render.Visual.Enabled); err != nil {
 		return err
 	}
+	if err := applyBool(env, "NEEDLEX_RENDER_VISUAL_ANNOTATE", &c.Render.Visual.Annotate); err != nil {
+		return err
+	}
 	if err := applyBoolPtr(env, "NEEDLEX_EMBEDDING_CACHE", &c.Semantic.EmbeddingCache.Enabled); err != nil {
 		return err
 	}
@@ -57,6 +60,7 @@ func (c *Config) applyIntEnv(env map[string]string) error {
 		{"NEEDLEX_RENDER_VISUAL_MAX_HEIGHT", &c.Render.Visual.MaxHeight},
 		{"NEEDLEX_RENDER_VISUAL_TILE_HEIGHT", &c.Render.Visual.TileHeight},
 		{"NEEDLEX_RENDER_VISUAL_MAX_TILES", &c.Render.Visual.MaxTiles},
+		{"NEEDLEX_RENDER_VISUAL_MAX_ELEMENTS", &c.Render.Visual.MaxElements},
 		{"NEEDLEX_EMBEDDING_CACHE_MAX_ENTRIES", &c.Semantic.EmbeddingCache.MaxEntries},
 		{"NEEDLEX_MEMORY_MAX_DOCUMENTS", &c.Memory.MaxDocuments},
 		{"NEEDLEX_MEMORY_MAX_EDGES", &c.Memory.MaxEdges},

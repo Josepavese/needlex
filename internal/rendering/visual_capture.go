@@ -31,6 +31,17 @@ func ParseVisualMode(value string) (VisualMode, error) {
 	}
 }
 
+// ParseVisualAnnotate validates the annotation mode. The default is resolved
+// from configuration, not hard-coded here.
+func ParseVisualAnnotate(value string) (string, error) {
+	switch mode := strings.ToLower(strings.TrimSpace(value)); mode {
+	case "", VisualAnnotateOff, VisualAnnotateElements:
+		return mode, nil
+	default:
+		return "", fmt.Errorf("visual annotate must be one of off, elements")
+	}
+}
+
 // VisualRequest is the caller's capture intent. Zero limits are resolved from
 // the configured visual policy; Dir is required for any non-off mode.
 type VisualRequest struct {
@@ -39,12 +50,14 @@ type VisualRequest struct {
 	Selector string
 	Rect     *VisualRect
 	Tiles    bool
+	Annotate string
 
-	MaxPixels  int64
-	MaxHeight  int
-	MaxBytes   int64
-	TileHeight int
-	MaxTiles   int
+	MaxPixels   int64
+	MaxHeight   int
+	MaxBytes    int64
+	TileHeight  int
+	MaxTiles    int
+	MaxElements int
 }
 
 // VisualRect is a page-coordinate region in CSS pixels.
@@ -58,24 +71,27 @@ type VisualRect struct {
 // VisualCapture is the manifest of one capture. It is the contract an agent
 // reads instead of guessing from a file path.
 type VisualCapture struct {
-	Mode          string       `json:"mode"`
-	Capture       string       `json:"capture"`
-	Path          string       `json:"path,omitempty"`
-	Format        string       `json:"format,omitempty"`
-	Bytes         int64        `json:"bytes,omitempty"`
-	Width         int          `json:"width,omitempty"`
-	Height        int          `json:"height,omitempty"`
-	PageWidth     float64      `json:"page_width,omitempty"`
-	PageHeight    float64      `json:"page_height,omitempty"`
-	Region        *VisualRect  `json:"region,omitempty"`
-	Tiles         []VisualTile `json:"tiles,omitempty"`
-	Complete      bool         `json:"complete"`
-	CappedBy      string       `json:"capped_by,omitempty"`
-	LazyTriggered bool         `json:"lazy_triggered,omitempty"`
-	Degraded      bool         `json:"degraded,omitempty"`
-	DegradeReason string       `json:"degrade_reason,omitempty"`
-	Error         string       `json:"error,omitempty"`
-	CapturedAt    time.Time    `json:"captured_at"`
+	Mode          string             `json:"mode"`
+	Capture       string             `json:"capture"`
+	Path          string             `json:"path,omitempty"`
+	Format        string             `json:"format,omitempty"`
+	Bytes         int64              `json:"bytes,omitempty"`
+	Width         int                `json:"width,omitempty"`
+	Height        int                `json:"height,omitempty"`
+	BodyHeight    int                `json:"body_height,omitempty"`
+	PageWidth     float64            `json:"page_width,omitempty"`
+	PageHeight    float64            `json:"page_height,omitempty"`
+	Region        *VisualRect        `json:"region,omitempty"`
+	Tiles         []VisualTile       `json:"tiles,omitempty"`
+	Interactive   *VisualInteractive `json:"interactive,omitempty"`
+	Annotated     bool               `json:"annotated,omitempty"`
+	Complete      bool               `json:"complete"`
+	CappedBy      string             `json:"capped_by,omitempty"`
+	LazyTriggered bool               `json:"lazy_triggered,omitempty"`
+	Degraded      bool               `json:"degraded,omitempty"`
+	DegradeReason string             `json:"degrade_reason,omitempty"`
+	Error         string             `json:"error,omitempty"`
+	CapturedAt    time.Time          `json:"captured_at"`
 }
 
 // VisualTile is a readable slice of a tall capture. Tiles exist because a
@@ -99,6 +115,13 @@ func (r Request) resolveVisual(policy config.RenderVisualConfig) Request {
 	visual.MaxBytes = firstPositiveInt64(visual.MaxBytes, policy.MaxBytes)
 	visual.TileHeight = firstPositiveInt(visual.TileHeight, policy.TileHeight)
 	visual.MaxTiles = firstPositiveInt(visual.MaxTiles, policy.MaxTiles)
+	visual.MaxElements = firstPositiveInt(visual.MaxElements, policy.MaxElements)
+	if strings.TrimSpace(visual.Annotate) == "" {
+		visual.Annotate = VisualAnnotateOff
+		if policy.Annotate {
+			visual.Annotate = VisualAnnotateElements
+		}
+	}
 	r.Visual = visual
 	return r
 }
@@ -159,13 +182,14 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 	capture.CappedBy = cappedBy
 	capture.Complete = cappedBy == ""
 
-	shot, err := captureVisualShot(ctx, cdp, sessionID, visual.Mode, clip, visual.MaxBytes)
+	pngData, err := captureVisualPNG(ctx, cdp, sessionID, visual.Mode, clip)
 	if err != nil {
 		// A full-page request that Chrome refuses still deserves an honest
 		// viewport frame instead of a failed read.
 		if visual.Mode == VisualFull {
-			if fallback, fallbackErr := captureVisualShot(ctx, cdp, sessionID, VisualViewport, nil, visual.MaxBytes); fallbackErr == nil {
-				shot = fallback
+			if fallback, fallbackErr := captureVisualPNG(ctx, cdp, sessionID, VisualViewport, nil); fallbackErr == nil {
+				pngData = fallback
+				clip = nil
 				capture.Capture = "viewport"
 				capture.Complete = false
 				capture.CappedBy = "capture_failed"
@@ -173,11 +197,30 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 				capture.DegradeReason = "full_capture_failed: " + err.Error()
 			}
 		}
-		if shot.data == nil {
+		if pngData == nil {
 			capture.Error = err.Error()
 			return capture
 		}
 	}
+
+	if visual.Annotate != VisualAnnotateOff {
+		capture.Interactive = r.captureInteractive(ctx, cdp, sessionID, visual, clip)
+		if interactive := capture.Interactive; interactive != nil && len(interactive.Elements) > 0 {
+			annotated, bodyHeight, annotateErr := annotateVisualPNG(pngData, interactive.Elements, interactive.Origin, interactive.Legend, interactive.Counts)
+			if annotateErr != nil {
+				interactive.Error = annotateErr.Error()
+				capture.Degraded = true
+				capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "annotation_failed: "+annotateErr.Error())
+			} else {
+				pngData = annotated
+				interactive.Annotated = true
+				capture.Annotated = true
+				capture.BodyHeight = bodyHeight
+			}
+		}
+	}
+
+	shot := finalizeVisualShot(pngData, visual.MaxBytes)
 	capture.Format = shot.format
 	capture.Degraded = capture.Degraded || shot.degraded
 	capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, shot.degradeReason)
@@ -198,8 +241,21 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 	}
 	capture.Path = path
 
+	if interactive := capture.Interactive; interactive != nil {
+		if manifestPath, manifestErr := writeInteractiveManifest(visual.Dir, interactive); manifestErr == nil {
+			interactive.Path = manifestPath
+		} else {
+			capture.Degraded = true
+			capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "interactive_manifest_failed: "+manifestErr.Error())
+		}
+	}
+
 	if visual.Tiles && height > visual.TileHeight {
-		tiles, tileErr := writeVisualTiles(visual.Dir, shot.data, visual.TileHeight, visual.MaxTiles)
+		bodyHeight := height
+		if capture.BodyHeight > 0 {
+			bodyHeight = capture.BodyHeight
+		}
+		tiles, tileErr := writeVisualTiles(visual.Dir, shot.data, bodyHeight, visual.TileHeight, visual.MaxTiles)
 		if tileErr != nil {
 			capture.Degraded = true
 			capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "tiles_failed: "+tileErr.Error())
@@ -207,4 +263,19 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 		capture.Tiles = tiles
 	}
 	return capture
+}
+
+// captureInteractive reads the actionable map. A failure is reported in the
+// manifest; the capture itself can still be produced without annotations.
+func (r chromiumRenderer) captureInteractive(ctx context.Context, cdp *cdpClient, sessionID string, visual VisualRequest, clip *VisualRect) *VisualInteractive {
+	collectCtx, cancel := context.WithTimeout(ctx, visualCaptureBudget)
+	defer cancel()
+	result, err := collectVisualElements(collectCtx, cdp, sessionID, visual.MaxElements)
+	if err != nil {
+		return &VisualInteractive{
+			Error:  "interactive map unavailable: " + err.Error(),
+			Legend: interactiveLegend(),
+		}
+	}
+	return prepareInteractive(result, clip, visual.MaxElements)
 }

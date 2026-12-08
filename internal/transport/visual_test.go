@@ -258,3 +258,113 @@ func TestVisualCaptureDirIsUniquePerCapture(t *testing.T) {
 		}
 	}
 }
+
+func TestVisualAnnotateCrossesBothPublicTransports(t *testing.T) {
+	cases := []struct {
+		name string
+		cli  []string
+		mcp  map[string]any
+		want string
+	}{
+		{
+			name: "default is resolved from config",
+			cli:  []string{"--visual", "viewport"},
+			mcp:  map[string]any{"visual": "viewport"},
+			want: "",
+		},
+		{
+			name: "explicit elements",
+			cli:  []string{"--visual", "viewport", "--visual-annotate", "elements"},
+			mcp:  map[string]any{"visual": "viewport", "visual_annotate": "elements"},
+			want: rendering.VisualAnnotateElements,
+		},
+		{
+			name: "explicit off",
+			cli:  []string{"--visual", "viewport", "--visual-annotate", "off"},
+			mcp:  map[string]any{"visual": "viewport", "visual_annotate": "off"},
+			want: rendering.VisualAnnotateOff,
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			var seen coreservice.ReadRequest
+			runner := Runner{
+				storeRoot:  root,
+				loadConfig: func(string) (config.Config, error) { return config.Defaults(), nil },
+				read: func(_ context.Context, _ config.Config, req coreservice.ReadRequest) (coreservice.ReadResponse, error) {
+					seen = req
+					return fakeResponse(), nil
+				},
+			}
+			args := append([]string{"https://example.com", "--json"}, testCase.cli...)
+			var out, errOut bytes.Buffer
+			if code := runner.runRead(args, &out, &errOut); code != 0 {
+				t.Fatalf("CLI read failed: %s", errOut.String())
+			}
+			if seen.Visual.Annotate != testCase.want {
+				t.Fatalf("CLI annotate = %q, want %q", seen.Visual.Annotate, testCase.want)
+			}
+			seen = coreservice.ReadRequest{}
+			params := map[string]any{"url": "https://example.com"}
+			for key, value := range testCase.mcp {
+				params[key] = value
+			}
+			if _, err := runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: params}); err != nil {
+				t.Fatalf("MCP read failed: %v", err)
+			}
+			if seen.Visual.Annotate != testCase.want {
+				t.Fatalf("MCP annotate = %q, want %q", seen.Visual.Annotate, testCase.want)
+			}
+		})
+	}
+}
+
+func TestVisualAnnotateRejectsUnknownMode(t *testing.T) {
+	runner := Runner{
+		storeRoot:  t.TempDir(),
+		loadConfig: func(string) (config.Config, error) { return config.Defaults(), nil },
+		read: func(_ context.Context, _ config.Config, _ coreservice.ReadRequest) (coreservice.ReadResponse, error) {
+			t.Fatal("an invalid annotate mode reached the read service")
+			return coreservice.ReadResponse{}, nil
+		},
+	}
+	var out, errOut bytes.Buffer
+	if code := runner.runRead([]string{"https://example.com", "--json", "--visual", "viewport", "--visual-annotate", "boxes"}, &out, &errOut); code != 2 {
+		t.Fatalf("exit code = %d, want 2", code)
+	}
+	if !strings.Contains(runtimeLogText(t, errOut.String()), "visual annotate must be one of off, elements") {
+		t.Fatalf("diagnostic missing annotate contract: %s", errOut.String())
+	}
+}
+
+func TestRenderInteractiveTextStatesLegendAndCounts(t *testing.T) {
+	var buffer bytes.Buffer
+	renderVisualText(&buffer, &rendering.VisualCapture{
+		Mode: "viewport", Width: 780, Height: 557, Path: "/state/viewport.png", Complete: true,
+		Interactive: &rendering.VisualInteractive{
+			Total:     12,
+			Annotated: true,
+			Counts:    map[string]int{"link": 2, "button": 1, "disabled": 1},
+			Legend:    []rendering.VisualLegend{{Kind: "link"}, {Kind: "button"}, {Kind: "input"}, {Kind: "js"}, {Kind: "disabled"}},
+			Elements:  []rendering.VisualElement{{Ref: "e1"}, {Ref: "e2"}, {Ref: "e3"}},
+			Path:      "/state/interactive.json",
+		},
+	})
+	line := buffer.String()
+	for _, want := range []string{"Interactive: 12 visible", "3 boxed", "link=2", "button=1", "disabled=1", "annotated", "/state/interactive.json"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("interactive line %q missing %q", line, want)
+		}
+	}
+	if strings.Contains(line, "input=0") || strings.Contains(line, "js=0") {
+		t.Fatalf("zero counts must stay silent: %q", line)
+	}
+	buffer.Reset()
+	renderVisualText(&buffer, &rendering.VisualCapture{
+		Mode: "full", Interactive: &rendering.VisualInteractive{Error: "interactive map unavailable: cdp closed"},
+	})
+	if line := buffer.String(); !strings.Contains(line, "Interactive: unavailable (interactive map unavailable: cdp closed)") {
+		t.Fatalf("unavailable interactive line = %q", line)
+	}
+}

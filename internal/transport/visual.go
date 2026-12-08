@@ -21,8 +21,8 @@ type visualFlags struct {
 	mode     string
 	region   string
 	selector string
+	annotate string
 	tiles    bool
-	render   string
 }
 
 func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
@@ -30,12 +30,13 @@ func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
 	fs.StringVar(&flags.mode, "visual", "", "capture visual evidence from the same render: viewport, full, or region")
 	fs.StringVar(&flags.region, "visual-region", "", "region rectangle x,y,width,height in CSS pixels (implies --visual region)")
 	fs.StringVar(&flags.selector, "visual-selector", "", "CSS selector whose box is captured (implies --visual region)")
+	fs.StringVar(&flags.annotate, "visual-annotate", "", "annotate the capture with an interactive map: elements or off (default from render.visual.annotate)")
 	fs.BoolVar(&flags.tiles, "visual-tiles", true, "split a tall full-page capture into readable tiles")
 	return flags
 }
 
 func (f *visualFlags) options(renderMode string) visualOptions {
-	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Render: renderMode, Tiles: &f.tiles}
+	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles}
 }
 
 // visualOptions is the raw caller input shared by the CLI and MCP surfaces.
@@ -43,6 +44,7 @@ type visualOptions struct {
 	Mode     string
 	Region   string
 	Selector string
+	Annotate string
 	Render   string
 	Tiles    *bool
 }
@@ -51,6 +53,10 @@ type visualOptions struct {
 // owner for this decision keeps `read` and `web_read` on the same contract.
 func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetURL string) (rendering.VisualRequest, error) {
 	mode, err := rendering.ParseVisualMode(options.Mode)
+	if err != nil {
+		return rendering.VisualRequest{}, err
+	}
+	annotate, err := rendering.ParseVisualAnnotate(options.Annotate)
 	if err != nil {
 		return rendering.VisualRequest{}, err
 	}
@@ -80,6 +86,7 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 	request := rendering.VisualRequest{
 		Mode:     mode,
 		Selector: selector,
+		Annotate: annotate,
 		Tiles:    mode != rendering.VisualViewport,
 	}
 	if options.Tiles != nil {
@@ -140,6 +147,7 @@ func visualRequestFromMCP(args map[string]any, cfg config.Config, stateRoot, tar
 		Mode:     stringArg(args, "visual"),
 		Region:   stringArg(args, "visual_region"),
 		Selector: stringArg(args, "visual_selector"),
+		Annotate: stringArg(args, "visual_annotate"),
 		Render:   stringArg(args, "render"),
 	}
 	if _, ok := args["visual_tiles"]; ok {
@@ -172,6 +180,40 @@ func renderVisualText(w io.Writer, visual *rendering.VisualCapture) {
 		fmt.Fprintf(w, " tiles=%d", len(visual.Tiles))
 	}
 	fmt.Fprintf(w, " Path: %s\n", visual.Path)
+	renderInteractiveText(w, visual)
+}
+
+// renderInteractiveText explains the map in the same place the operator looks
+// for the image: totals per kind, whether it is drawn, and where the full list
+// lives. The legend itself is carried by the manifest and the skills.
+func renderInteractiveText(w io.Writer, visual *rendering.VisualCapture) {
+	interactive := visual.Interactive
+	if interactive == nil {
+		return
+	}
+	if interactive.Error != "" {
+		fmt.Fprintf(w, "Interactive: unavailable (%s)\n", interactive.Error)
+		return
+	}
+	fmt.Fprintf(w, "Interactive: %d visible", interactive.Total)
+	if len(interactive.Elements) > 0 {
+		fmt.Fprintf(w, ", %d boxed", len(interactive.Elements))
+	}
+	for _, legend := range interactive.Legend {
+		if count := interactive.Counts[legend.Kind]; count > 0 {
+			fmt.Fprintf(w, " %s=%d", strings.ToLower(legend.Kind), count)
+		}
+	}
+	if interactive.Annotated {
+		fmt.Fprint(w, " annotated")
+	}
+	if interactive.Truncated {
+		fmt.Fprint(w, " truncated")
+	}
+	if interactive.Path != "" {
+		fmt.Fprintf(w, " Map: %s", interactive.Path)
+	}
+	fmt.Fprintln(w)
 }
 
 func humanByteSize(bytes int64) string {

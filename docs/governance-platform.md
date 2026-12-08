@@ -168,13 +168,13 @@ on the pristine pre-change tree for the same reason, so the failures were attrib
 tooling mismatch, not to the recalibration.
 
 That mismatch was removed in v0.1.37: the module now targets Go 1.27 and the lint pins are
-gofumpt `v0.12.0`, staticcheck `2026.2.1` and golangci-lint `v2.13.2`, installed from the
+gofumpt `v0.12.0`, staticcheck `2026.2.2` and golangci-lint `v2.15.0`, installed from the
 same toolchain CI resolves from `go.mod`:
 
 ```bash
 go install mvdan.cc/gofumpt@v0.12.0
-go install honnef.co/go/tools/cmd/staticcheck@2026.2.1
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2
+go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 ```
 
 A developer whose local Go is newer than the module minimum must set `GOTOOLCHAIN` to the

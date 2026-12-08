@@ -218,6 +218,9 @@ Visual evidence is captured from the same CDP session that produced the text:
 5. tiles are cropped from the decoded capture once and written as individual PNGs; a vision consumer that downscales a multi-megapixel image would lose the text tiles preserve
 6. a refused full-page capture degrades to a viewport frame with `capture_failed`; a capture that cannot happen at all carries `error` while the text read still succeeds
 7. the manifest (`rendering.VisualCapture`) is carried by the page through `pipeline.RawPage` into the packet as `visual_capture`; it never enters the semantic evidence path and it never becomes ranking text
+8. the interactive map is collected once by a read-only `Runtime.evaluate` expression that returns page-coordinate rects, accessible names and a DOM path hash; it attaches no listener and never clicks, types or focuses
+9. annotation is drawn locally on the captured pixels: a box per control in its kind color, a numbered ref, and a legend band appended below the page area. Drawing in Go keeps the page unmodified and adds no image or font dependency; the legend band is reported as `body_height` versus `height`, so tiles and coverage stay page-accurate
+10. the map is delivered twice from one collection: drawn on the image for vision consumers and carried as text (`visual_capture.interactive`) with its legend and counts, so a text-only agent reads the same map
 
 Trace and packet contract for capture:
 1. the `render` stage records `visual_mode`, `visual_capture`, `visual_complete`, `visual_path` and, when present, `visual_capped_by` and `visual_error`
