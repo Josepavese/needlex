@@ -339,6 +339,7 @@ func TestRenderVisualDefaultsAndValidation(t *testing.T) {
 		{"max bytes", func(v *RenderVisualConfig) { v.MaxBytes = 0 }, "render.visual.max_bytes"},
 		{"tile height", func(v *RenderVisualConfig) { v.TileHeight = 0 }, "render.visual.tile_height"},
 		{"max tiles", func(v *RenderVisualConfig) { v.MaxTiles = 0 }, "render.visual.max_tiles"},
+		{"max elements", func(v *RenderVisualConfig) { v.MaxElements = 0 }, "render.visual.max_elements"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
