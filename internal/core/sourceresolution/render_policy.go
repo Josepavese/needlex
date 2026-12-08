@@ -47,6 +47,22 @@ const semanticRenderEscalationReason = "semantic_coverage_gap"
 // a conclusion drawn from the static surface.
 const explicitRenderReason = "explicit_render_request"
 
+// visualRenderEscalationReason marks a render caused by a caller asking for a
+// raster of the page rather than by the static surface being inadequate.
+const visualRenderEscalationReason = "visual_evidence_requested"
+
+// visualUnavailable reports a capture the caller asked for but this surface or
+// configuration cannot produce. The read still succeeds; the missing image is
+// visible in the manifest instead of silent.
+func visualUnavailable(mode rendering.VisualMode, reason string) *rendering.VisualCapture {
+	return &rendering.VisualCapture{
+		Mode:       string(mode),
+		Capture:    "unavailable",
+		Error:      reason,
+		CapturedAt: time.Now().UTC(),
+	}
+}
+
 // renderEscalationReasons keeps the recorded reasons non-empty: an empty data
 // value fails trace validation, which would turn an explicit render request into
 // a runtime error instead of a served page.

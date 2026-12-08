@@ -24,6 +24,9 @@ type Request struct {
 	// into the isolated browser context. Headers are added by CDP Fetch
 	// interception only for requests whose origin matches a session rule.
 	Session *platform.Session
+	// Visual requests a bounded raster of this same render. It is evidence
+	// about the painted page, not an input to text extraction or ranking.
+	Visual VisualRequest
 }
 
 type Page struct {
@@ -39,6 +42,7 @@ type Page struct {
 	FetchedAt        time.Time
 	NetworkResources []NetworkResource
 	NetworkStats     NetworkStats
+	Visual           *VisualCapture
 }
 
 type NetworkResource struct {
@@ -124,6 +128,16 @@ func (r chromiumRenderer) Render(ctx context.Context, req Request) (page Page, e
 	}
 	fallback.Degraded = true
 	fallback.DegradeReason = boundedRenderReason("cdp_unavailable: " + cdpErr.Error())
+	if req.Visual.Mode != VisualOff {
+		// The dump-DOM path has no browser session to rasterize; the caller
+		// still gets a manifest so the missing image is visible, not silent.
+		fallback.Visual = &VisualCapture{
+			Mode:       string(req.Visual.Mode),
+			Capture:    "unavailable",
+			Error:      "visual capture requires the cdp render path; this render degraded to dump_dom",
+			CapturedAt: time.Now().UTC(),
+		}
+	}
 	return fallback, nil
 }
 

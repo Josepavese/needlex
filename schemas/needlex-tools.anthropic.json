@@ -337,24 +337,40 @@
     },
     {
       "name": "web_read",
-      "description": "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
+      "description": "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
       "input_schema": {
         "additionalProperties": false,
         "examples": [
           {
-            "url": "https://example.com",
             "objective": "Extract pricing and policy details",
-            "retrieval_effort": "standard"
+            "retrieval_effort": "standard",
+            "url": "https://example.com"
           },
           {
-            "url": "https://example.com/sample.pdf",
             "objective": "Extract the title and first sentence from page one",
-            "render": "off"
+            "render": "off",
+            "url": "https://example.com/sample.pdf"
           },
           {
+            "objective": "Verify what the landing page shows above the fold",
             "url": "https://example.com",
+            "visual": "viewport"
+          },
+          {
+            "objective": "Capture the whole documentation page and read it in tiles",
+            "url": "https://example.com/docs",
+            "visual": "full"
+          },
+          {
+            "objective": "Look only at the comparison table",
+            "url": "https://example.com/pricing",
+            "visual": "region",
+            "visual_selector": "#compare"
+          },
+          {
+            "include_diagnostics": true,
             "objective": "Inspect the full compiled packet",
-            "include_diagnostics": true
+            "url": "https://example.com"
           }
         ],
         "properties": {
@@ -488,6 +504,29 @@
           },
           "user_agent": {
             "type": "string"
+          },
+          "visual": {
+            "default": "off",
+            "description": "Optional raster evidence from the same browser render, delivered as a file plus a visual_capture manifest. viewport captures the visible frame; full captures the whole page within render.visual.max_pixels/max_height and reports capped_by when it stops short; region captures visual_region or visual_selector. Capture requires a rendered HTML page, so it forces a render; combine with render=off is rejected. Docs, data tables and dashboards can then be checked visually without a second browser session. This is not OCR: pixels never become ranking text.",
+            "enum": [
+              "off",
+              "viewport",
+              "full",
+              "region"
+            ],
+            "type": "string"
+          },
+          "visual_region": {
+            "description": "Region rectangle x,y,width,height in CSS pixels for visual=region. Coordinates are page coordinates, not viewport coordinates, so any section can be addressed without scrolling. Implies visual=region.",
+            "type": "string"
+          },
+          "visual_selector": {
+            "description": "CSS selector whose bounding box is captured for visual=region; fails with a visible visual_capture.error when nothing matches or the box is empty. Implies visual=region.",
+            "type": "string"
+          },
+          "visual_tiles": {
+            "description": "Split a tall full-page or region capture into readable vertical tiles (default true). A multi-megapixel image is downscaled by vision consumers until text is illegible, so tiles are the readable artifact.",
+            "type": "boolean"
           }
         },
         "required": [

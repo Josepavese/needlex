@@ -29,6 +29,7 @@ type StateLayout struct {
 	RuntimeLog            string `json:"runtime_log"`
 	ProofsDir             string `json:"proofs_dir"`
 	TracesDir             string `json:"traces_dir"`
+	VisualDir             string `json:"visual_dir"`
 }
 
 func NewStateLayout(root string) StateLayout {
@@ -58,6 +59,7 @@ func NewStateLayout(root string) StateLayout {
 		RuntimeLog:            filepath.Join(cleanRoot, "logs", "needlex.jsonl"),
 		ProofsDir:             filepath.Join(cleanRoot, "proofs"),
 		TracesDir:             filepath.Join(cleanRoot, "traces"),
+		VisualDir:             filepath.Join(cleanRoot, "visual"),
 	}
 }
 
@@ -79,5 +81,6 @@ func (l StateLayout) Paths() map[string]string {
 		"logs":              l.LogsDir,
 		"proofs":            l.ProofsDir,
 		"traces":            l.TracesDir,
+		"visual":            l.VisualDir,
 	}
 }

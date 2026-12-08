@@ -187,6 +187,10 @@ func (r Runner) callMCPReadTool(args map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	visual, err := visualRequestFromMCP(args, cfg, r.storeRoot, targetURL)
+	if err != nil {
+		return nil, err
+	}
 	resp, artifacts, err := r.executeReadWithSurface(cfg, session, coreservice.ReadRequest{
 		URL:                targetURL,
 		Objective:          stringArg(args, "objective"),
@@ -195,6 +199,7 @@ func (r Runner) callMCPReadTool(args map[string]any) (map[string]any, error) {
 		Profile:            stringArg(args, "profile"),
 		UserAgent:          stringArg(args, "user_agent"),
 		RenderMode:         stringArg(args, "render"),
+		Visual:             visual,
 	}, "mcp")
 	if err != nil {
 		return nil, err
@@ -317,7 +322,7 @@ func mcpQueryTool() mcpTool {
 func mcpReadTool() mcpTool {
 	return mcpTool{
 		Name:        "web_read",
-		Description: "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
+		Description: "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
 		InputSchema: schemaExamples(toolSchema(withSessionToolSchema(map[string]any{
 			"url":                 map[string]any{"type": "string"},
 			"profile":             map[string]any{"type": "string"},
@@ -327,10 +332,17 @@ func mcpReadTool() mcpTool {
 			"user_agent":          map[string]any{"type": "string"},
 			"retrieval_effort":    retrievalEffortSchema(),
 			"render":              renderModeSchema(),
+			"visual":              visualModeSchema(),
+			"visual_region":       visualRegionSchema(),
+			"visual_selector":     visualSelectorSchema(),
+			"visual_tiles":        visualTilesSchema(),
 			"include_diagnostics": includeDiagnosticsSchema("document, document_extraction, web_ir, result_pack and agent_context"),
 		}), "url"),
 			map[string]any{"url": "https://example.com", "objective": "Extract pricing and policy details", "retrieval_effort": "standard"},
 			map[string]any{"url": "https://example.com/sample.pdf", "objective": "Extract the title and first sentence from page one", "render": "off"},
+			map[string]any{"url": "https://example.com", "objective": "Verify what the landing page shows above the fold", "visual": "viewport"},
+			map[string]any{"url": "https://example.com/docs", "objective": "Capture the whole documentation page and read it in tiles", "visual": "full"},
+			map[string]any{"url": "https://example.com/pricing", "objective": "Look only at the comparison table", "visual": "region", "visual_selector": "#compare"},
 			map[string]any{"url": "https://example.com", "objective": "Inspect the full compiled packet", "include_diagnostics": true},
 		),
 	}

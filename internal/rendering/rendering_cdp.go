@@ -142,6 +142,12 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 		return Page{}, errors.New("renderer returned empty DOM")
 	}
 	networkResources, networkStats := collector.snapshot()
+	var visual *VisualCapture
+	if req.Visual.Mode != VisualOff {
+		// Capture last: the text page is already secured, so a refused or
+		// capped raster degrades the manifest instead of the read.
+		visual = r.captureVisual(ctx, cdp, sessionID, req)
+	}
 	healthy = true
 	return Page{
 		BrowserReused:    lease.Reused(),
@@ -154,5 +160,6 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 		FetchedAt:        time.Now().UTC(),
 		NetworkResources: networkResources,
 		NetworkStats:     networkStats,
+		Visual:           visual,
 	}, nil
 }

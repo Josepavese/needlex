@@ -78,7 +78,7 @@ From now to GitHub release we do **not** spend cycles primarily on:
 
 1. speculative multi-agent runtime expansion
 2. broad search-engine replacement claims
-3. browser automation as an agent feature; rendering stays an internal escalation that materializes application data for compilation, not a user-facing browser surface
+3. browser automation as an agent feature (no clicks, typing or scripted navigation); rendering stays an internal escalation that materializes application data for compilation and, on request, a bounded raster of the page it painted as evidence, never a general-purpose browser surface
 4. anti-bot reverse-engineering as product identity
 5. deep budget-only work unless it blocks shipping quality
 6. new specialist model tasks

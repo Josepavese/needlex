@@ -27,6 +27,9 @@ func (c *Config) ApplyEnv(env map[string]string) error {
 	if err := applyBool(env, "NEEDLEX_RENDER_ENABLED", &c.Render.Enabled); err != nil {
 		return err
 	}
+	if err := applyBool(env, "NEEDLEX_RENDER_VISUAL_ENABLED", &c.Render.Visual.Enabled); err != nil {
+		return err
+	}
 	if err := applyBoolPtr(env, "NEEDLEX_EMBEDDING_CACHE", &c.Semantic.EmbeddingCache.Enabled); err != nil {
 		return err
 	}
@@ -51,6 +54,9 @@ func (c *Config) applyIntEnv(env map[string]string) error {
 		{"NEEDLEX_RENDER_BROWSER_MAX_USES", &c.Render.BrowserMaxUses},
 		{"NEEDLEX_RENDER_NETWORK_MAX_RESOURCES", &c.Render.NetworkMaxResources},
 		{"NEEDLEX_RENDER_NETWORK_MAX_MESSAGES", &c.Render.NetworkMaxMessages},
+		{"NEEDLEX_RENDER_VISUAL_MAX_HEIGHT", &c.Render.Visual.MaxHeight},
+		{"NEEDLEX_RENDER_VISUAL_TILE_HEIGHT", &c.Render.Visual.TileHeight},
+		{"NEEDLEX_RENDER_VISUAL_MAX_TILES", &c.Render.Visual.MaxTiles},
 		{"NEEDLEX_EMBEDDING_CACHE_MAX_ENTRIES", &c.Semantic.EmbeddingCache.MaxEntries},
 		{"NEEDLEX_MEMORY_MAX_DOCUMENTS", &c.Memory.MaxDocuments},
 		{"NEEDLEX_MEMORY_MAX_EDGES", &c.Memory.MaxEdges},
@@ -82,6 +88,8 @@ func (c *Config) applyInt64Env(env map[string]string) error {
 		{"NEEDLEX_RENDER_NETWORK_IDLE_MS", &c.Render.NetworkIdleMS},
 		{"NEEDLEX_RENDER_NETWORK_MAX_BYTES", &c.Render.NetworkMaxBytes},
 		{"NEEDLEX_RENDER_NETWORK_RESOURCE_MAX_BYTES", &c.Render.NetworkResourceMaxBytes},
+		{"NEEDLEX_RENDER_VISUAL_MAX_BYTES", &c.Render.Visual.MaxBytes},
+		{"NEEDLEX_RENDER_VISUAL_MAX_PIXELS", &c.Render.Visual.MaxPixels},
 		{"NEEDLEX_EMBEDDING_CACHE_MAX_BYTES", &c.Semantic.EmbeddingCache.MaxBytes},
 		{"NEEDLEX_DISCOVERY_PROVIDER_FAILURE_COOLDOWN_MS", &c.Discovery.ProviderFailureCooldownMS},
 		{"NEEDLEX_DISCOVERY_PROVIDER_BLOCKED_COOLDOWN_MS", &c.Discovery.ProviderBlockedCooldownMS},

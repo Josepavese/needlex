@@ -1,7 +1,7 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.54
-description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM/screenshot tool.
+version: v0.1.55
+description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
 ---
 
 # Needle-X Web Retrieval
@@ -14,7 +14,7 @@ Needle-X must not impose or suggest a numeric candidate limit. If the agent choo
 
 A page title is optional. Use the source URL and proof references for attribution when the title is absent.
 
-Use Needle-X first when the value is compact semantic evidence, proof-backed snippets, and low-token context for agent reasoning. Needle-X also reads public PDFs with embedded text and reports page-aware proof, coverage, limits and a full SHA-256 of the received bytes. It renders client-rendered pages and captures textual application data from fetch/XHR, SSE, and WebSocket payloads, so dynamic pages are in scope before any external escalation. When the caller already owns the credentials, Needle-X can also acquire authenticated HTTP surfaces and inject session cookies into an isolated browser render. Escalate when the task depends on exact visual bytes, full-document completeness, or client-side interaction.
+Use Needle-X first when the value is compact semantic evidence, proof-backed snippets, and low-token context for agent reasoning. Needle-X also reads public PDFs with embedded text and reports page-aware proof, coverage, limits and a full SHA-256 of the received bytes. It renders client-rendered pages and captures textual application data from fetch/XHR, SSE, and WebSocket payloads, so dynamic pages are in scope before any external escalation. The same render can also deliver a bounded raster of the page as `viewport`, `full`, or `region`, which answers "what does this page actually paint" without opening a second browser session. When the caller already owns the credentials, Needle-X can also acquire authenticated HTTP surfaces and inject session cookies into an isolated browser render. Escalate when the task depends on unbounded image bytes, full-document completeness, or client-side interaction.
 
 ## Policy Compatibility
 
@@ -35,10 +35,11 @@ Use Needle-X when the task needs:
 7. content that a page builds after load, up to the capture window and budget the runtime reports
 8. public or caller-authorized authenticated HTTP pages and APIs, using a navigation session
 9. public PDFs with embedded text when page-level evidence or a verifiable source hash is needed
+10. a bounded raster of the page it just read, when a verdict depends on what is actually painted: above-the-fold state, chart shape, layout regressions, or a section that text extraction flattened
 
 Do not rely on Needle-X alone when the task needs:
 
-1. exact visual layout, coordinates, screenshots, or rendered styling
+1. computed CSS values, exact coordinates, or rendered styling rules; capture shows the result, not the cascade
 2. interactive widget state: forms, canvas, maps, drag interactions, or anything requiring clicks or scrolling
 3. login-gated content without caller-provided credentials, paywalled state, cart/session state, or user-specific pages; when the caller owns a session, pass it explicitly instead of escalating
 4. exact asset bytes when the runtime does not advertise `web_fetch`
@@ -46,7 +47,7 @@ Do not rely on Needle-X alone when the task needs:
 6. proof that a page is empty or missing when the result could be extraction loss
 7. application data the page only requests after the capture window, or an unbounded stream still open when the render stopped
 
-For those cases, keep the URL found by the host agent and escalate from Needle-X to a browser, direct download, raw HTTP fetch, OCR/PDF parser, screenshot tool, or domain-specific extractor. PDFs with embedded text are already handled by `read`/`web_read`; escalate scanned or image-only PDFs to OCR because Needle-X does not perform OCR. For rule 7, check `signals.content_source`, `network_truncated`, and `render_degraded` first, and retry once with `render: "required"` before leaving Needle-X.
+For those cases, keep the URL found by the host agent and escalate from Needle-X to a browser, direct download, raw HTTP fetch, OCR/PDF parser, or domain-specific extractor. PDFs with embedded text are already handled by `read`/`web_read`; escalate scanned or image-only PDFs to OCR because Needle-X does not perform OCR. For rule 7, check `signals.content_source`, `network_truncated`, and `render_degraded` first, and retry once with `render: "required"` before leaving Needle-X.
 
 ## Authenticated navigation
 
@@ -86,7 +87,7 @@ command is available.
 
 Prefer MCP tools when available:
 
-1. `web_read`: primary tool; read one known URL and return compact proof-backed context. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add `document_extraction` (schema `needlex.document.read.v1`) with `raw_sha256`, `source_bytes`, page counts, coverage, truncation and limits; chunks carry `page_start`/`page_end` and proof spans carry `page`. Its default response is the compact packet plus trace/proof/fingerprint paths; set `include_diagnostics: true` only when you need the full document, document_extraction, Web IR, result pack and agent context.
+1. `web_read`: primary tool; read one known URL and return compact proof-backed context. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add `document_extraction` (schema `needlex.document.read.v1`) with `raw_sha256`, `source_bytes`, page counts, coverage, truncation and limits; chunks carry `page_start`/`page_end` and proof spans carry `page`. Set `visual` to `viewport`, `full`, or `region` (with `visual_region` or `visual_selector`) to also receive a raster of the same render plus a `visual_capture` manifest. Its default response is the compact packet plus trace/proof/fingerprint paths; set `include_diagnostics: true` only when you need the full document, document_extraction, Web IR, result pack and agent context.
 2. `web_query`: route within a known site or documentation family only when a verified `seed_url` is supplied. Same compact default as `web_read`; `include_diagnostics: true` adds `plan` and the full diagnostics object.
 3. `web_crawl`: traverse bounded same-domain links from a seed URL.
 4. `web_proof`: inspect saved proof or trace records when evidence must be audited.
@@ -97,6 +98,8 @@ Use CLI fallback when MCP is unavailable:
 
 ```bash
 needlex read https://example.com --json
+needlex read https://example.com --json --visual full
+needlex read https://example.com/pricing --json --visual-selector "#compare"
 needlex read https://example.com/sample.pdf --objective "Extract page evidence" --render off --json
 needlex fetch https://example.com --assets --out-dir ./page-source
 needlex query https://example.com --goal "pricing" --json
@@ -110,7 +113,7 @@ needlex analytics stats
 2. Known docs URL: use `web_read` on the official page, answer from cited chunks, and keep proof/trace IDs when the answer is implementation-sensitive.
 3. Latest release/changelog: search with the host agent's current-information tool, then use `web_read` on every selected release or changelog URL before answering.
 4. Same-site docs routing: use `web_query` with `seed_url` and `discovery_mode="same_site_links"` to find a specific concept inside a known documentation family.
-5. Layout/table/assets needed: use Needle-X to compact the page first, then use `web_fetch` for original HTTP bytes when available, or browser/image/OCR tooling for rendered layout.
+5. Layout/table/assets needed: use Needle-X to compact the page first, then add `visual: "full"` or a `visual_selector` region when the answer depends on what the page paints; use `web_fetch` for original HTTP bytes when the task needs the source itself, and browser/OCR tooling for interaction or text that exists only inside an image.
 6. PDF with embedded text: use `web_read` and answer from page-tagged chunks and proof spans. Check `document_extraction.truncated`/`coverage` before claiming full coverage. Do not pass `render: "required"` for a PDF; that strict mode returns `render_not_applicable`. For an image-only PDF, escalate to OCR tooling instead of retrying Needle-X.
 
 ## Query Strategy
@@ -176,8 +179,8 @@ Anti-overclaim checklist:
 
 Escalate beyond Needle-X when:
 
-1. the user asks for exact CSS, exact image content, exact selectors, screenshots, or rendered layout
-2. the page is heavily interactive or JavaScript-driven and Needle-X returns only shell text
+1. the user asks for computed CSS, exact pixel measurements, or behavior that needs clicks or typing; `visual` proves appearance, not interaction
+2. the page is heavily interactive or JavaScript-driven and Needle-X returns only shell text; capture alone does not drive widgets, because clicking, typing and scrolling a target stay out of scope
 3. the compact packet lacks the field, row, code block, or asset the user asked about
 4. proof references are absent for a claim that needs verification
 5. `uncertainty` is high or the extracted evidence does not support the task
@@ -192,6 +195,26 @@ When escalating, state why:
 ```text
 Needle-X compacted the selected documentation page, but the requested data depends on rendered table structure. I will use a browser/raw DOM path for that part.
 ```
+
+## Visual Evidence
+
+`read` and `web_read` accept `visual` (`off`, `viewport`, `full`, `region`) and return a `visual_capture` manifest beside the compiled text:
+
+```json
+{"visual_capture":{"mode":"full","capture":"beyond_viewport","path":".../full.png","format":"png","bytes":4821330,"width":1440,"height":18420,"page_height":18420,"complete":true,"lazy_triggered":true,"tiles":[{"path":".../tile-001.png","y":0,"height":1600}]}}
+```
+
+1. `viewport` captures the visible frame. `full` captures the whole page within `render.visual.max_pixels` and `render.visual.max_height`. `region` captures `visual_region` (`x,y,width,height` in page CSS pixels) or the box of `visual_selector`.
+2. Asking for a raster forces a render: it is the same browser session, the same cookies, the same final URL, and the same egress policy as the text in the same packet. `visual` with `render: "off"` is rejected instead of silently returning nothing.
+3. `complete: false` means coverage stopped short. `capped_by` says why (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the full page height, so a partial capture is never mistaken for the whole page.
+4. `degraded` with `degrade_reason` reports a downgraded artifact: `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it, `full_capture_failed` when only a viewport frame could be produced, or a tile failure.
+5. `tiles` are the readable artifact for a tall page. A multi-megapixel image is downscaled by vision consumers until body text stops being legible, so read `tile-001.png` and its siblings instead of the full raster when you need to read text. `downscaled: true` marks a tile wider than a vision consumer ingests without reduction.
+6. `error` reports a capture that could not happen at all (no browser path, disabled by config, selector matched nothing, non-HTML surface). The text read still succeeds; do not invent an image when `error` is set.
+7. Capture is read-only evidence. It never becomes ranking text, it is never OCR, and it never triggers clicks, typing, or scroll gestures beyond a bounded lazy-load pass before a `full` capture.
+8. Artifacts live under the state root `visual/` directory and are pruned with `needlex prune`. In MCP responses the paths are absolute; open the listed file instead of re-capturing.
+9. Two rendering facts are visible in the raster: `position:fixed`/`sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture; and a `visual_selector` on a `display:contents` landmark resolves to the union of its painted descendants instead of failing with a zero box.
+
+Use visual evidence to confirm a verdict, not to replace reading: the raster proves what the page shows, while chunks, proof spans and `signals` prove what the text says.
 
 ## Output Discipline
 

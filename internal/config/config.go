@@ -121,16 +121,30 @@ type AgentConfig struct {
 }
 
 type RenderConfig struct {
-	BrowserIdleTimeoutMS    int64  `json:"browser_idle_timeout_ms,omitempty"`
-	BrowserMaxUses          int    `json:"browser_max_uses,omitempty"`
-	Enabled                 bool   `json:"enabled,omitempty"`
-	Provider                string `json:"provider,omitempty"`
-	BrowserPath             string `json:"browser_path,omitempty"`
-	TimeoutMS               int64  `json:"timeout_ms,omitempty"`
-	MaxConcurrency          int    `json:"max_concurrency,omitempty"`
-	NetworkIdleMS           int64  `json:"network_idle_ms,omitempty"`
-	NetworkMaxBytes         int64  `json:"network_max_bytes,omitempty"`
-	NetworkResourceMaxBytes int64  `json:"network_resource_max_bytes,omitempty"`
-	NetworkMaxResources     int    `json:"network_max_resources,omitempty"`
-	NetworkMaxMessages      int    `json:"network_max_messages,omitempty"`
+	BrowserIdleTimeoutMS    int64              `json:"browser_idle_timeout_ms,omitempty"`
+	BrowserMaxUses          int                `json:"browser_max_uses,omitempty"`
+	Enabled                 bool               `json:"enabled,omitempty"`
+	Provider                string             `json:"provider,omitempty"`
+	BrowserPath             string             `json:"browser_path,omitempty"`
+	TimeoutMS               int64              `json:"timeout_ms,omitempty"`
+	MaxConcurrency          int                `json:"max_concurrency,omitempty"`
+	NetworkIdleMS           int64              `json:"network_idle_ms,omitempty"`
+	NetworkMaxBytes         int64              `json:"network_max_bytes,omitempty"`
+	NetworkResourceMaxBytes int64              `json:"network_resource_max_bytes,omitempty"`
+	NetworkMaxResources     int                `json:"network_max_resources,omitempty"`
+	NetworkMaxMessages      int                `json:"network_max_messages,omitempty"`
+	Visual                  RenderVisualConfig `json:"visual,omitempty"`
+}
+
+// RenderVisualConfig bounds the visual evidence a render may produce. Capture
+// is opt-in per call; these limits keep one full-page image, its tiles and the
+// browser-side rasterization inside a measured budget instead of turning an
+// image request into an unbounded allocation.
+type RenderVisualConfig struct {
+	Enabled    bool  `json:"enabled,omitempty"`
+	MaxPixels  int64 `json:"max_pixels,omitempty"`
+	MaxHeight  int   `json:"max_height,omitempty"`
+	MaxBytes   int64 `json:"max_bytes,omitempty"`
+	TileHeight int   `json:"tile_height,omitempty"`
+	MaxTiles   int   `json:"max_tiles,omitempty"`
 }

@@ -35,6 +35,9 @@ type Request struct {
 	FetchProfile, FetchRetryProfile string
 	RenderHint                      bool
 	RenderMode, AgentReadableMode   string
+	// Visual asks for a raster of the same render. It escalates to a render
+	// even when the static surface alone would have covered the objective.
+	Visual rendering.VisualRequest
 }
 
 type Resolver struct {

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -93,6 +94,12 @@ func TestApplyEnvOverridesValues(t *testing.T) {
 		"NEEDLEX_RENDER_NETWORK_RESOURCE_MAX_BYTES": "65432",
 		"NEEDLEX_RENDER_NETWORK_MAX_RESOURCES":      "7",
 		"NEEDLEX_RENDER_NETWORK_MAX_MESSAGES":       "99",
+		"NEEDLEX_RENDER_VISUAL_ENABLED":             "false",
+		"NEEDLEX_RENDER_VISUAL_MAX_PIXELS":          "5000000",
+		"NEEDLEX_RENDER_VISUAL_MAX_HEIGHT":          "9000",
+		"NEEDLEX_RENDER_VISUAL_MAX_BYTES":           "2048000",
+		"NEEDLEX_RENDER_VISUAL_TILE_HEIGHT":         "1200",
+		"NEEDLEX_RENDER_VISUAL_MAX_TILES":           "12",
 	}
 
 	if err := cfg.ApplyEnv(env); err != nil {
@@ -127,6 +134,9 @@ func TestApplyEnvOverridesValues(t *testing.T) {
 	}
 	if cfg.Render.NetworkIdleMS != 2200 || cfg.Render.NetworkMaxBytes != 123456 || cfg.Render.NetworkResourceMaxBytes != 65432 || cfg.Render.NetworkMaxResources != 7 || cfg.Render.NetworkMaxMessages != 99 {
 		t.Fatalf("unexpected render network override: %+v", cfg.Render)
+	}
+	if cfg.Render.Visual.Enabled || cfg.Render.Visual.MaxPixels != 5000000 || cfg.Render.Visual.MaxHeight != 9000 || cfg.Render.Visual.MaxBytes != 2048000 || cfg.Render.Visual.TileHeight != 1200 || cfg.Render.Visual.MaxTiles != 12 {
+		t.Fatalf("unexpected render visual override: %+v", cfg.Render.Visual)
 	}
 }
 
@@ -307,5 +317,43 @@ func TestApplyEnvOverridesMemoryValues(t *testing.T) {
 	}
 	if !cfg.Memory.Enabled || cfg.Memory.Path != "memory/custom.db" || cfg.Memory.MaxDocuments != 500 || cfg.Memory.VectorEngine != "vec1" || cfg.Memory.VectorMode != "embedded" {
 		t.Fatalf("unexpected memory config override: %+v", cfg.Memory)
+	}
+}
+
+func TestRenderVisualDefaultsAndValidation(t *testing.T) {
+	cfg := Defaults()
+	visual := cfg.Render.Visual
+	if !visual.Enabled || visual.MaxPixels != 24_000_000 || visual.MaxHeight != 20_000 || visual.MaxBytes != 12_582_912 || visual.TileHeight != 1600 || visual.MaxTiles != 24 {
+		t.Fatalf("unexpected visual defaults: %+v", visual)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default visual policy failed validation: %v", err)
+	}
+	cases := []struct {
+		name   string
+		mutate func(*RenderVisualConfig)
+		want   string
+	}{
+		{"max pixels", func(v *RenderVisualConfig) { v.MaxPixels = 0 }, "render.visual.max_pixels"},
+		{"max height", func(v *RenderVisualConfig) { v.MaxHeight = -1 }, "render.visual.max_height"},
+		{"max bytes", func(v *RenderVisualConfig) { v.MaxBytes = 0 }, "render.visual.max_bytes"},
+		{"tile height", func(v *RenderVisualConfig) { v.TileHeight = 0 }, "render.visual.tile_height"},
+		{"max tiles", func(v *RenderVisualConfig) { v.MaxTiles = 0 }, "render.visual.max_tiles"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			broken := Defaults()
+			testCase.mutate(&broken.Render.Visual)
+			err := broken.Validate()
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("Validate() = %v, want %q", err, testCase.want)
+			}
+		})
+	}
+	disabled := Defaults()
+	disabled.Render.Visual.Enabled = false
+	disabled.Render.Visual.MaxPixels = 0
+	if err := disabled.Validate(); err != nil {
+		t.Fatalf("a disabled visual policy must not require limits: %v", err)
 	}
 }

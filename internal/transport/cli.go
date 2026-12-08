@@ -194,6 +194,7 @@ func (r Runner) runRead(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&userAgent, "user-agent", "", "override HTTP user agent")
 	fs.StringVar(&retrievalEffort, "retrieval-effort", "", "retrieval effort: minimal, light, balanced, standard, or exhaustive")
 	fs.StringVar(&renderMode, "render", "", "JS rendering mode: auto (default; renders and captures application data when the static surface is thin or does not cover the objective), off, or required")
+	visualFlags := registerVisualFlags(fs)
 	fs.BoolVar(&jsonOut, "json", false, "emit JSON output")
 	fs.StringVar(&jsonMode, "json-mode", jsonModeCompact, "json output mode: compact or full")
 
@@ -221,6 +222,10 @@ func (r Runner) runRead(args []string, stdout, stderr io.Writer) int {
 		return r.reportCLIErrorCode(stderr, "read", err, map[string]any{"phase": "session"}, 2)
 	}
 
+	visual, err := visualRequest(visualFlags.options(renderMode), cfg, r.storeRoot, targetURL)
+	if err != nil {
+		return r.reportCLIErrorCode(stderr, "read", err, map[string]any{"phase": "visual"}, 2)
+	}
 	resp, artifacts, err := r.executeReadWithSurface(cfg, sessionRuntime, coreservice.ReadRequest{
 		URL:                targetURL,
 		Objective:          objective,
@@ -229,6 +234,7 @@ func (r Runner) runRead(args []string, stdout, stderr io.Writer) int {
 		Profile:            profile,
 		UserAgent:          userAgent,
 		RenderMode:         renderMode,
+		Visual:             visual,
 	}, "cli")
 	if err != nil {
 		return r.reportCLIError(stderr, "read", err, map[string]any{"url": targetURL, "objective": objective})
@@ -249,7 +255,7 @@ func writeRootUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
   needlex crawl <seed-url> [--json] [--json-mode compact|full] [--config path] [--profile name] [--max-pages N] [--max-depth N] [--same-domain] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
   needlex query <seed-url> --goal text [--assertion statement] [--observe-acquisition] [--json] [--json-mode compact|full] [--config path] [--profile name] [--user-agent ua] [--discovery same_site_links|off] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
-  needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
+  needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort name] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
   `+downloadUsage+`
   needlex replay <trace-id> [--json]
   needlex diff <trace-a> <trace-b> [--json]
@@ -286,7 +292,7 @@ func writeQueryUsage(w io.Writer) {
 }
 
 func writeReadUsage(w io.Writer) {
-	writeUsage(w, "needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort minimal|light|balanced|standard|exhaustive] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]")
+	writeUsage(w, "needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort minimal|light|balanced|standard|exhaustive] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]")
 }
 
 func writeReplayUsage(w io.Writer) {
@@ -375,6 +381,7 @@ func renderReadText(w io.Writer, resp coreservice.ReadResponse, artifacts artifa
 	fmt.Fprintf(w, "Latency: %dms\n", compact.CostReport.LatencyMS)
 	fmt.Fprintf(w, "Trace ID: %s\n", compact.TraceID)
 	renderArtifactPaths(w, artifacts)
+	renderVisualText(w, compact.VisualCapture)
 	if pack := tracePackMetadata(resp.Trace); len(pack) > 0 {
 		renderPackMetadata(w, pack, true)
 	}

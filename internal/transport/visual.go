@@ -1,0 +1,190 @@
+package transport
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"flag"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/josepavese/needlex/internal/config"
+	"github.com/josepavese/needlex/internal/platform"
+	"github.com/josepavese/needlex/internal/rendering"
+)
+
+// visualFlags owns the CLI flag surface for capture.
+type visualFlags struct {
+	mode     string
+	region   string
+	selector string
+	tiles    bool
+	render   string
+}
+
+func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
+	flags := &visualFlags{}
+	fs.StringVar(&flags.mode, "visual", "", "capture visual evidence from the same render: viewport, full, or region")
+	fs.StringVar(&flags.region, "visual-region", "", "region rectangle x,y,width,height in CSS pixels (implies --visual region)")
+	fs.StringVar(&flags.selector, "visual-selector", "", "CSS selector whose box is captured (implies --visual region)")
+	fs.BoolVar(&flags.tiles, "visual-tiles", true, "split a tall full-page capture into readable tiles")
+	return flags
+}
+
+func (f *visualFlags) options(renderMode string) visualOptions {
+	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Render: renderMode, Tiles: &f.tiles}
+}
+
+// visualOptions is the raw caller input shared by the CLI and MCP surfaces.
+type visualOptions struct {
+	Mode     string
+	Region   string
+	Selector string
+	Render   string
+	Tiles    *bool
+}
+
+// visualRequest validates caller input and fixes the artifact destination. One
+// owner for this decision keeps `read` and `web_read` on the same contract.
+func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetURL string) (rendering.VisualRequest, error) {
+	mode, err := rendering.ParseVisualMode(options.Mode)
+	if err != nil {
+		return rendering.VisualRequest{}, err
+	}
+	selector := strings.TrimSpace(options.Selector)
+	region := strings.TrimSpace(options.Region)
+	if selector != "" && region != "" {
+		return rendering.VisualRequest{}, fmt.Errorf("visual capture accepts either a region rectangle or a selector, not both")
+	}
+	if mode == rendering.VisualOff && (selector != "" || region != "") {
+		mode = rendering.VisualRegion
+	}
+	if mode == rendering.VisualRegion && selector == "" && region == "" {
+		return rendering.VisualRequest{}, fmt.Errorf("visual=region requires visual_region=x,y,width,height or visual_selector=css-selector")
+	}
+	if mode != rendering.VisualRegion && (selector != "" || region != "") {
+		return rendering.VisualRequest{}, fmt.Errorf("visual_region and visual_selector imply visual=region")
+	}
+	if mode == rendering.VisualOff {
+		return rendering.VisualRequest{}, nil
+	}
+	if strings.EqualFold(strings.TrimSpace(options.Render), "off") {
+		return rendering.VisualRequest{}, fmt.Errorf("visual capture requires render=auto or render=required; render=off has no browser surface to capture")
+	}
+	if !cfg.Render.Visual.Enabled {
+		return rendering.VisualRequest{}, fmt.Errorf("visual capture is disabled by render.visual.enabled")
+	}
+	request := rendering.VisualRequest{
+		Mode:     mode,
+		Selector: selector,
+		Tiles:    mode != rendering.VisualViewport,
+	}
+	if options.Tiles != nil {
+		request.Tiles = *options.Tiles && mode != rendering.VisualViewport
+	}
+	if region != "" {
+		rect, rectErr := parseVisualRegion(region)
+		if rectErr != nil {
+			return rendering.VisualRequest{}, rectErr
+		}
+		request.Rect = &rect
+	}
+	request.Dir = visualCaptureDir(stateRoot, targetURL)
+	return request, nil
+}
+
+// parseVisualRegion accepts "x,y,width,height" in CSS pixels.
+func parseVisualRegion(value string) (rendering.VisualRect, error) {
+	parts := strings.Split(value, ",")
+	if len(parts) != 4 {
+		return rendering.VisualRect{}, fmt.Errorf("visual_region must be x,y,width,height in CSS pixels")
+	}
+	numbers := make([]float64, 0, 4)
+	for _, part := range parts {
+		number, err := strconv.ParseFloat(strings.TrimSpace(part), 64)
+		if err != nil {
+			return rendering.VisualRect{}, fmt.Errorf("visual_region value %q is not a number", strings.TrimSpace(part))
+		}
+		numbers = append(numbers, number)
+	}
+	if numbers[2] <= 0 || numbers[3] <= 0 {
+		return rendering.VisualRect{}, fmt.Errorf("visual_region width and height must be positive")
+	}
+	return rendering.VisualRect{X: numbers[0], Y: numbers[1], Width: numbers[2], Height: numbers[3]}, nil
+}
+
+// visualCaptureDir is the owned artifact location for one capture. The date
+// directory keeps operator inspection obvious; the stamp keeps captures apart.
+func visualCaptureDir(stateRoot, targetURL string) string {
+	now := time.Now().UTC()
+	stamp := strings.ReplaceAll(now.Format("20060102T150405.000000"), ".", "")
+	return filepath.Join(
+		platform.NewStateLayout(stateRoot).VisualDir,
+		now.Format("20060102"),
+		fmt.Sprintf("%s-%s", stamp, visualURLHash(targetURL)),
+	)
+}
+
+func visualURLHash(targetURL string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(targetURL)))
+	return hex.EncodeToString(sum[:4])
+}
+
+// visualDirectoryForMCP exists because MCP handlers receive the same raw
+// arguments under snake_case names.
+func visualRequestFromMCP(args map[string]any, cfg config.Config, stateRoot, targetURL string) (rendering.VisualRequest, error) {
+	options := visualOptions{
+		Mode:     stringArg(args, "visual"),
+		Region:   stringArg(args, "visual_region"),
+		Selector: stringArg(args, "visual_selector"),
+		Render:   stringArg(args, "render"),
+	}
+	if _, ok := args["visual_tiles"]; ok {
+		tiles := boolArg(args, "visual_tiles")
+		options.Tiles = &tiles
+	}
+	return visualRequest(options, cfg, stateRoot, targetURL)
+}
+
+// renderVisualText keeps the human-readable read output honest about the
+// artifact: dimensions, coverage, degradation and the file to open.
+func renderVisualText(w io.Writer, visual *rendering.VisualCapture) {
+	if visual == nil {
+		return
+	}
+	if visual.Error != "" {
+		fmt.Fprintf(w, "Visual: unavailable (%s)\n", visual.Error)
+		return
+	}
+	fmt.Fprintf(w, "Visual: %s %dx%d %s", visual.Mode, visual.Width, visual.Height, humanByteSize(visual.Bytes))
+	if visual.Complete {
+		fmt.Fprint(w, " complete")
+	} else if visual.CappedBy != "" {
+		fmt.Fprintf(w, " capped=%s", visual.CappedBy)
+	}
+	if visual.Degraded {
+		fmt.Fprintf(w, " degraded=%s", visual.DegradeReason)
+	}
+	if len(visual.Tiles) > 0 {
+		fmt.Fprintf(w, " tiles=%d", len(visual.Tiles))
+	}
+	fmt.Fprintf(w, " Path: %s\n", visual.Path)
+}
+
+func humanByteSize(bytes int64) string {
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%dB", bytes)
+	}
+	value := float64(bytes)
+	for _, suffix := range []string{"KB", "MB", "GB"} {
+		value /= unit
+		if value < unit {
+			return fmt.Sprintf("%.1f%s", value, suffix)
+		}
+	}
+	return fmt.Sprintf("%.1fTB", value/unit)
+}

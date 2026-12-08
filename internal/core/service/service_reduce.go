@@ -9,6 +9,7 @@ import (
 	"github.com/josepavese/needlex/internal/document"
 	"github.com/josepavese/needlex/internal/pipeline"
 	"github.com/josepavese/needlex/internal/proof"
+	"github.com/josepavese/needlex/internal/rendering"
 )
 
 func (s *Service) reduce(recorder *proof.Recorder, rawPage pipeline.RawPage) (pipeline.SimplifiedDOM, error) {
@@ -77,6 +78,9 @@ func validateReadRequest(req ReadRequest) error {
 	case "", "auto", "declared", "off":
 	default:
 		return fmt.Errorf("read request agent readable mode must be one of auto, declared, off")
+	}
+	if req.Visual.Mode != rendering.VisualOff && strings.EqualFold(strings.TrimSpace(req.RenderMode), "off") {
+		return fmt.Errorf("visual capture requires render=auto or render=required; render=off has no browser surface to capture")
 	}
 	return nil
 }

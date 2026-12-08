@@ -75,3 +75,33 @@ func applyRetrievalEffort(value string, cfg *config.Config) error {
 func retrievalEffortValues() string {
 	return strings.Join([]string{retrievalEffortMinimal, retrievalEffortLight, retrievalEffortBalanced, retrievalEffortStandard, retrievalEffortExhaustive}, ", ")
 }
+
+func visualModeSchema() map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"enum":        []string{"off", "viewport", "full", "region"},
+		"default":     "off",
+		"description": "Optional raster evidence from the same browser render, delivered as a file plus a visual_capture manifest. viewport captures the visible frame; full captures the whole page within render.visual.max_pixels/max_height and reports capped_by when it stops short; region captures visual_region or visual_selector. Capture requires a rendered HTML page, so it forces a render; combine with render=off is rejected. Docs, data tables and dashboards can then be checked visually without a second browser session. This is not OCR: pixels never become ranking text.",
+	}
+}
+
+func visualRegionSchema() map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"description": "Region rectangle x,y,width,height in CSS pixels for visual=region. Coordinates are page coordinates, not viewport coordinates, so any section can be addressed without scrolling. Implies visual=region.",
+	}
+}
+
+func visualSelectorSchema() map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"description": "CSS selector whose bounding box is captured for visual=region; fails with a visible visual_capture.error when nothing matches or the box is empty. Implies visual=region.",
+	}
+}
+
+func visualTilesSchema() map[string]any {
+	return map[string]any{
+		"type":        "boolean",
+		"description": "Split a tall full-page or region capture into readable vertical tiles (default true). A multi-megapixel image is downscaled by vision consumers until text is illegible, so tiles are the readable artifact.",
+	}
+}

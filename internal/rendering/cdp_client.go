@@ -82,23 +82,45 @@ func (c *cdpClient) command(ctx context.Context, sessionID, method string, param
 	}
 }
 
-func (c *cdpClient) evaluateString(ctx context.Context, sessionID, expression string) (string, error) {
+// evaluate runs one page expression and returns its raw JSON value. Every
+// Runtime.evaluate caller goes through here so await semantics and exception
+// reporting stay in one place.
+func (c *cdpClient) evaluate(ctx context.Context, sessionID, expression string, awaitPromise bool) (json.RawMessage, error) {
 	result, err := c.command(ctx, sessionID, "Runtime.evaluate", map[string]any{
 		"expression":    expression,
 		"returnByValue": true,
+		"awaitPromise":  awaitPromise,
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var evaluated struct {
+	var envelope struct {
 		Result struct {
-			Value string `json:"value"`
+			Value json.RawMessage `json:"value"`
 		} `json:"result"`
+		ExceptionDetails *struct {
+			Text string `json:"text"`
+		} `json:"exceptionDetails"`
 	}
-	if err := json.Unmarshal(result, &evaluated); err != nil {
+	if err := json.Unmarshal(result, &envelope); err != nil {
+		return nil, err
+	}
+	if envelope.ExceptionDetails != nil {
+		return nil, fmt.Errorf("evaluate failed: %s", envelope.ExceptionDetails.Text)
+	}
+	return envelope.Result.Value, nil
+}
+
+func (c *cdpClient) evaluateString(ctx context.Context, sessionID, expression string) (string, error) {
+	value, err := c.evaluate(ctx, sessionID, expression, false)
+	if err != nil || len(value) == 0 {
 		return "", err
 	}
-	return evaluated.Result.Value, nil
+	var text string
+	if err := json.Unmarshal(value, &text); err != nil {
+		return "", err
+	}
+	return text, nil
 }
 
 func waitForApplicationSettled(ctx context.Context, cdp *cdpClient, sessionID string, collector *networkCollector, interceptor *fetchInterceptor, networkIdle, maxWait time.Duration) error {

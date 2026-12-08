@@ -77,19 +77,35 @@ func agentReadableProbeContext(ctx context.Context) (context.Context, context.Ca
 
 func (r Resolver) MaybeRender(ctx context.Context, recorder *proof.Recorder, req Request, rawPage pipeline.RawPage, dom pipeline.SimplifiedDOM) (pipeline.RawPage, pipeline.SimplifiedDOM, error) {
 	mode := normalizeRenderMode(req.RenderMode, req.RenderHint)
+	wantsVisual := req.Visual.Mode != rendering.VisualOff
 	if mode == "off" || rawPage.FetchMode == core.FetchModeRender {
 		return rawPage, dom, nil
 	}
-	if mode == "auto" && (!r.Config.Render.Enabled || strings.Contains(strings.ToLower(rawPage.SourceKind), "markdown")) {
+	if !r.Config.Render.Enabled && (mode == "auto" || wantsVisual) {
+		// render=required still reaches the renderer so a disabled browser
+		// stays a loud failure instead of a quiet static read.
+		if wantsVisual {
+			rawPage.Visual = visualUnavailable(req.Visual.Mode, "render disabled by configuration")
+		}
 		return rawPage, dom, nil
 	}
-	if mode == "auto" && !pipeline.IsHTMLLikeRawPage(rawPage) {
-		return rawPage, dom, nil
+	if strings.Contains(strings.ToLower(rawPage.SourceKind), "markdown") || !pipeline.IsHTMLLikeRawPage(rawPage) {
+		if wantsVisual {
+			rawPage.Visual = visualUnavailable(req.Visual.Mode, "visual capture applies to browser-rendered HTML pages only")
+		}
+		if mode == "auto" || wantsVisual {
+			return rawPage, dom, nil
+		}
 	}
 	webIR := webirbuilder.Build(webirbuilder.EnsureMinimum(dom))
 	reasons := core.WebIRUtilityReasons(webIR)
 	semanticGap := 0.0
-	if mode == "auto" && !shouldRenderForRead(rawPage, webIR, reasons) {
+	if wantsVisual {
+		// Wanting the painted page is a reason to render even when the static
+		// surface alone would have covered the objective.
+		reasons = append(reasons, visualRenderEscalationReason)
+	}
+	if mode == "auto" && !wantsVisual && !shouldRenderForRead(rawPage, webIR, reasons) {
 		similarity, gap := r.semanticRenderGap(ctx, req, dom)
 		if !gap {
 			return rawPage, dom, nil
@@ -97,7 +113,7 @@ func (r Resolver) MaybeRender(ctx context.Context, recorder *proof.Recorder, req
 		semanticGap = similarity
 		reasons = append(reasons, semanticRenderEscalationReason)
 	}
-	if mode == "auto" && !autoRenderHasTime(ctx) {
+	if mode == "auto" && !wantsVisual && !autoRenderHasTime(ctx) {
 		return rawPage, dom, nil
 	}
 	rendered, err := r.renderPage(ctx, recorder, req, rawPage, mode, reasons, semanticGap)
@@ -141,6 +157,7 @@ func (r Resolver) renderPage(ctx context.Context, recorder *proof.Recorder, req 
 		NetworkMaxResources:     r.Config.Render.NetworkMaxResources,
 		NetworkMaxMessages:      r.Config.Render.NetworkMaxMessages,
 		Session:                 platform.SessionFromContext(ctx),
+		Visual:                  req.Visual,
 	})
 	if err != nil {
 		recorder.Error(stage, "NX_JS_RENDER_FAILED", err.Error(), map[string]string{"mode": mode}, r.now().UTC())
@@ -170,6 +187,7 @@ func (r Resolver) renderPage(ctx context.Context, recorder *proof.Recorder, req 
 		NetworkResources: stats.ResourceCount,
 		NetworkTruncated: networkTruncated,
 		FetchedAt:        rendered.FetchedAt,
+		Visual:           rendered.Visual,
 	}
 	if page.FinalURL == "" {
 		page.FinalURL = rawPage.FinalURL
@@ -202,6 +220,20 @@ func (r Resolver) renderPage(ctx context.Context, recorder *proof.Recorder, req 
 	if rendered.Degraded {
 		metadata["render_degraded"] = "true"
 		metadata["render_degrade_reason"] = renderMetadataValue(rendered.DegradeReason, "unspecified")
+	}
+	if visual := rendered.Visual; visual != nil {
+		metadata["visual_mode"] = renderMetadataValue(visual.Mode, "unknown")
+		metadata["visual_capture"] = renderMetadataValue(visual.Capture, "unknown")
+		metadata["visual_complete"] = fmt.Sprintf("%t", visual.Complete)
+		if visual.Path != "" {
+			metadata["visual_path"] = visual.Path
+		}
+		if visual.Error != "" {
+			metadata["visual_error"] = renderMetadataValue(visual.Error, "unspecified")
+		}
+		if visual.CappedBy != "" {
+			metadata["visual_capped_by"] = renderMetadataValue(visual.CappedBy, "unspecified")
+		}
 	}
 	if slices.Contains(reasons, semanticRenderEscalationReason) {
 		metadata["semantic_gap_similarity"] = fmt.Sprintf("%.4f", semanticGap)

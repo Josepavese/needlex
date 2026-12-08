@@ -86,6 +86,8 @@ Render rule:
 9. `network_body_missing` counts relevant application resources whose bodies could not be read, and `network_body_missing_sample` names up to three of them so a capture gap can be diagnosed without rerunning
 10. gzipped payloads are decoded at the transport boundary before they become evidence; payloads that remain non-textual are observed and counted but never enter semantic evidence
 11. how long a render waited and why it stopped are visible in `duration_ms` and `network_idle_reason`, so slow or cut captures are diagnosable from the trace alone
+12. `--visual viewport|full|region` captures a raster of the same render: `--visual-region x,y,width,height` or `--visual-selector CSS` address a section, and `--visual-tiles=false` disables tiling. Evidence lands under the state root `visual/` directory with a `visual_capture` manifest in the packet; it is never OCR and never ranking input
+13. `render.visual.max_pixels`, `max_height`, `max_bytes`, `tile_height` and `max_tiles` bound the artifact, and a capture that stops short reports `complete=false` with `capped_by` instead of pretending to be the whole page
 
 Example benchmark override:
 

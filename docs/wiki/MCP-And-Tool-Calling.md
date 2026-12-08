@@ -193,6 +193,26 @@ Read `signals` in the compact packet to know what was delivered:
 
 Before escalating to an external browser, retry the same URL once with `render: "required"`.
 
+## Visual Evidence
+
+`web_read` accepts `visual` with `off`, `viewport`, `full`, or `region`. The
+compact packet then carries `visual_capture` next to the excerpts:
+
+```json
+{"visual_capture": {"mode": "region", "capture": "beyond_viewport",
+ "path": "<state>/visual/20260104/20260104T101500-1f3c9a21/region.png",
+ "format": "png", "width": 1440, "height": 900,
+ "region": {"x": 0, "y": 1400, "width": 1440, "height": 900},
+ "complete": true}}
+```
+
+1. `region` needs `visual_region` (`x,y,width,height` in page CSS pixels) or `visual_selector` (a CSS selector); either one implies `visual: "region"`
+2. `visual` forces a render and is rejected with `render: "off"`, because a raster only exists after the page is painted
+3. `complete: false` plus `capped_by` reports coverage cut by `render.visual.max_pixels` or `render.visual.max_height`; `page_height` reports the full page height
+4. `degraded`/`degrade_reason` reports a downgraded artifact, and `error` reports a capture that could not happen while the text read still succeeded
+5. `tiles` are the readable artifact for a tall page
+6. capture is evidence only: no OCR, no ranking input, no clicking or typing
+
 ## Mapping
 
 1. `web_read` -> `needlex read`

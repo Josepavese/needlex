@@ -28,6 +28,9 @@ type ReadRequest struct {
 	AgentReadableMode                             string
 	StableFingerprints                            []string
 	ObserveAcquisition                            bool
+	// Visual asks for a raster of the same render, kept as separate evidence
+	// from the compiled text.
+	Visual rendering.VisualRequest
 }
 
 type ReadResponse struct {
@@ -39,6 +42,7 @@ type ReadResponse struct {
 	ProofRecords       []proof.ProofRecord      `json:"proof_records"`
 	Trace              proof.RunTrace           `json:"trace"`
 	Replay             proof.ReplayReport       `json:"replay"`
+	Visual             *rendering.VisualCapture `json:"visual_capture,omitempty"`
 	acquisitionPage    *pipeline.RawPage
 	acquisitionBudget  *time.Duration
 }
@@ -210,6 +214,7 @@ func (s *Service) read(ctx context.Context, req ReadRequest) (ReadResponse, erro
 		ProofRecords:       proofRecords,
 		Trace:              trace,
 		Replay:             replay,
+		Visual:             rawPage.Visual,
 	}
 	if err := response.Validate(); err != nil {
 		return ReadResponse{}, err

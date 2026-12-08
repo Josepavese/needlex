@@ -210,6 +210,19 @@ Trace and packet contract:
 2. `render_path=dump_dom` means no application data was captured, and that degradation is explicit rather than silent
 3. the compact packet exposes `signals.content_source` (`dom` or `dom+network`) with network counters, so an agent can tell rendered DOM from delivered application data
 
+Visual evidence is captured from the same CDP session that produced the text:
+1. one primitive, a clip rectangle, covers `viewport` (the visible frame), `full` (the page content box) and `region` (a caller rectangle or a selector box), so the three presets cannot drift apart
+2. geometry comes from `Page.getLayoutMetrics` with a `Runtime.evaluate` fallback; clip width and height are floored to whole pixels and shrunk until `width*height` fits `render.visual.max_pixels`
+3. a `full` capture runs a bounded lazy-load pass (scroll steps and time bounded) and re-measures, so deferred images and observers paint before the single beyond-viewport shot
+4. the PNG is compared with `render.visual.max_bytes`; over budget, the pixels are re-encoded locally as JPEG in one pass instead of capturing a second time, and the downgrade is reported as `png_over_byte_budget`; when even the JPEG cannot fit, the PNG is kept with `over_byte_budget`
+5. tiles are cropped from the decoded capture once and written as individual PNGs; a vision consumer that downscales a multi-megapixel image would lose the text tiles preserve
+6. a refused full-page capture degrades to a viewport frame with `capture_failed`; a capture that cannot happen at all carries `error` while the text read still succeeds
+7. the manifest (`rendering.VisualCapture`) is carried by the page through `pipeline.RawPage` into the packet as `visual_capture`; it never enters the semantic evidence path and it never becomes ranking text
+
+Trace and packet contract for capture:
+1. the `render` stage records `visual_mode`, `visual_capture`, `visual_complete`, `visual_path` and, when present, `visual_capped_by` and `visual_error`
+2. `render.visual.*` owns the limits; `render.visual.enabled=false` makes every requested capture report that it was disabled instead of returning nothing
+
 ## Runtime State Layout
 
 Runtime-generated local state should live outside source packages, under the platform state root resolved by `NEEDLEX_HOME` or the OS default application data directory.

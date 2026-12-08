@@ -47,6 +47,15 @@ Regola per `signals`:
 5. `render_degraded` segnala che il percorso browser e' fallito e l'evidenza applicativa non e' stata osservata
 6. i campi di provenienza compaiono solo per letture che hanno coinvolto il rendering: le letture statiche restano senza rumore aggiuntivo
 
+Regola per `visual_capture`:
+1. il campo compare solo quando la lettura chiede una cattura visiva (`visual`)
+2. `path`, `format`, `width`, `height` e `bytes` descrivono il file; `page_width`/`page_height` descrivono la pagina
+3. `complete=false` con `capped_by` segnala copertura interrotta dal budget (`max_height`, `max_pixels`, `capture_failed`)
+4. `degraded`/`degrade_reason` segnalano un artifact declassato, per esempio un JPEG che sostituisce un PNG fuori budget
+5. `error` segnala una cattura impossibile: la lettura testuale resta valida e non va inventata un'immagine
+6. `tiles` sono l'artifact leggibile di una pagina alta, perche' un consumatore visivo ridimensiona un'immagine multi-megapixel fino a perdere il testo
+7. l'immagine non e' input semantico, non passa da OCR e non entra nel ranking: e' evidenza separata dalla compilazione
+
 Regola per `evidence`:
 1. il campo compare solo quando l'estrazione e' insufficiente, mai sulle pagine ordinarie
 2. forma: `{"coverage":"title_only"|"thin"|"none","reason":"..."}`

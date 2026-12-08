@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/josepavese/needlex/internal/platform"
+	"github.com/josepavese/needlex/internal/rendering"
 )
 
 type AcquireInput struct {
@@ -53,6 +54,9 @@ type RawPage struct {
 	RetrySleepMS     int64
 	HostPacingMS     int64
 	FetchedAt        time.Time
+	// Visual is the raster manifest of the render that produced this page. It
+	// is evidence about the painted surface, never text input.
+	Visual *rendering.VisualCapture
 }
 
 func IsHTMLLikeRawPage(page RawPage) bool {

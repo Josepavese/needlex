@@ -82,6 +82,7 @@ Render mode:
 3. `off` forbids browser rendering entirely
 4. `required` forces a browser read and fails if the rendered DOM cannot be obtained; for a PDF it fails with `render_not_applicable` because there is no browser-rendered document surface
 5. render waiting is bounded by the configured render timeout and by the remaining operation deadline; a capture cut by a budget or by a stream still open is reported as truncated
+6. `visual` makes the render explicit even when the static surface would have covered the objective, because a raster of the painted page only exists after a render
 
 PDF reads:
 1. `web_read` accepts public PDFs with embedded text; there is no separate document tool
@@ -90,6 +91,16 @@ PDF reads:
 4. extraction is static and local: no OCR, no system `pdftotext`, and no browser launch
 5. use `render: "off"` or omit `render`; never use `render: "required"` for a PDF
 6. deterministic document failure classes are `document_encrypted`, `document_malformed`, `document_no_text`, `document_unsupported`, `document_limit_exceeded`, and `document_timeout`
+
+Visual evidence:
+1. `visual` accepts `off`, `viewport`, `full`, or `region`, and applies to the final page read
+2. capture runs in the same browser session as the text, so the raster and the excerpts share cookies, final URL and egress policy; `visual` forces a render and is rejected with `render: "off"`
+3. `region` addresses a page section with `visual_region` (`x,y,width,height` in page CSS pixels) or `visual_selector` (a CSS selector); either one implies `visual: "region"`
+4. the compact packet carries `visual_capture` with `path`, `format`, `width`, `height`, `page_height`, `complete`, `capped_by`, `lazy_triggered`, `tiles`, and `degraded`/`degrade_reason`
+5. `complete: false` plus `capped_by` reports coverage limited by `render.visual.max_pixels` or `render.visual.max_height`; `page_height` reports the full page height
+6. `tiles` are the readable artifact for a tall page, because vision consumers downscale a multi-megapixel image until text stops being legible
+7. `error` reports a capture that could not happen (non-HTML surface, disabled policy, selector matched nothing); the text read still succeeds
+8. capture never becomes ranking text, never runs OCR, and never clicks or types on the page; only a bounded lazy-load scroll precedes a `full` capture
 
 Reading a rendered result:
 1. `signals.content_source` is `dom` when content comes from the rendered DOM, `dom+network` when captured application data also contributed, and `pdf_text` when content came from a PDF's embedded text

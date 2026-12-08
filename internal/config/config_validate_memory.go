@@ -82,6 +82,32 @@ func validateRender(render RenderConfig) []error {
 	if render.NetworkMaxMessages < 0 {
 		errs = append(errs, fmt.Errorf("render.network_max_messages must be >= 0"))
 	}
+	errs = append(errs, validateRenderVisual(render.Visual)...)
+	return errs
+}
+
+// validateRenderVisual keeps capture limits positive when capture is enabled.
+// A zero limit would otherwise mean "unbounded" for a raster allocation.
+func validateRenderVisual(visual RenderVisualConfig) []error {
+	if !visual.Enabled {
+		return nil
+	}
+	errs := []error{}
+	if visual.MaxPixels <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.max_pixels must be > 0"))
+	}
+	if visual.MaxHeight <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.max_height must be > 0"))
+	}
+	if visual.MaxBytes <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.max_bytes must be > 0"))
+	}
+	if visual.TileHeight <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.tile_height must be > 0"))
+	}
+	if visual.MaxTiles <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.max_tiles must be > 0"))
+	}
 	return errs
 }
 

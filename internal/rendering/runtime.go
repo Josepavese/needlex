@@ -84,5 +84,6 @@ func (r chromiumRenderer) resolveRequest(req Request) Request {
 	req.NetworkResourceMaxBytes = firstPositiveInt64(req.NetworkResourceMaxBytes, r.cfg.NetworkResourceMaxBytes, req.NetworkMaxBytes)
 	req.NetworkMaxResources = firstPositiveInt(req.NetworkMaxResources, r.cfg.NetworkMaxResources, defaults.NetworkMaxResources)
 	req.NetworkMaxMessages = firstPositiveInt(req.NetworkMaxMessages, r.cfg.NetworkMaxMessages, defaults.NetworkMaxMessages)
+	req = req.resolveVisual(r.cfg.Visual)
 	return req
 }

@@ -30,5 +30,6 @@ func sourceResolutionRequest(req ReadRequest) sourceresolution.Request {
 		RenderHint:        req.RenderHint,
 		RenderMode:        req.RenderMode,
 		AgentReadableMode: req.AgentReadableMode,
+		Visual:            req.Visual,
 	}
 }

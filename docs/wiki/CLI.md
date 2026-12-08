@@ -22,7 +22,7 @@ needlex
 12. `needlex doctor [--json]`
 13. `needlex fetch <url> [--assets]`
 14. `needlex session login --profile DIR --url URL --session PATH`
-15. `needlex prune (--all | --older-than-hours N | --embedding-cache)`
+15. `needlex prune (--all | --older-than-hours N | --embedding-cache)` — also removes visual capture artifacts under `<state>/visual`
 16. `needlex mcp` / `needlex tool-catalog --provider openai|anthropic`
 17. `needlex version`
 
@@ -30,6 +30,7 @@ needlex
 
 ```bash
 needlex read https://example.com --json
+needlex read https://example.com --json --visual full
 needlex query https://example.com --goal "pricing" --json
 needlex proof proof_1 --json
 needlex analytics stats
@@ -127,6 +128,53 @@ is strict and fails with `render_not_applicable` for PDFs because there is no
 browser-rendered PDF surface. PDF acquisition uses the same
 `NEEDLEX_NETWORK_POLICY` and privacy constraints as HTML acquisition; the
 network policy is never relaxed for documents.
+
+## Visual evidence
+
+`read` can capture a raster of the page it just compiled. Capture uses the same
+browser session as the text, so the image, the cookies and the final URL
+describe one render.
+
+```bash
+needlex read https://example.com --json --visual viewport
+needlex read https://example.com/docs --json --visual full
+needlex read https://example.com/pricing --json --visual-region 0,0,1440,900
+needlex read https://example.com/pricing --json --visual-selector "#compare"
+```
+
+`--visual` accepts `viewport`, `full`, or `region`. `--visual-region` and
+`--visual-selector` imply `--visual region`; supplying both a rectangle and a
+selector is rejected. `--visual-tiles=false` disables tiling for a tall
+capture.
+
+The compact packet adds a manifest beside the excerpts:
+
+```json
+{"visual_capture": {
+  "mode": "full", "capture": "beyond_viewport",
+  "path": "<state>/visual/20260104/20260104T101500-1f3c9a21/full.png",
+  "format": "png", "bytes": 4821330, "width": 1440, "height": 18420,
+  "page_width": 1440, "page_height": 18420, "complete": true,
+  "lazy_triggered": true,
+  "tiles": [{"path": "<state>/visual/.../tile-001.png", "y": 0, "height": 1600}]
+}}
+```
+
+Read the manifest before trusting the image:
+
+1. `complete: false` means coverage stopped short; `capped_by` names the binding limit (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the real page height
+2. `degraded` with `degrade_reason` reports a downgraded artifact, such as `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it
+3. `error` reports a capture that could not happen at all, for example a non-HTML surface, a disabled policy, or a selector that matched nothing; the text read still succeeds
+4. `tiles` are the readable artifact for a tall page: a multi-megapixel image is downscaled by vision consumers until body text stops being legible
+
+Capture never runs OCR, never enters ranking, and never clicks or types on the
+page. Only a bounded lazy-load scroll precedes a `full` capture. Artifacts are
+pruned with `needlex prune`.
+
+Two rendering facts show up in the raster:
+
+1. `position: fixed` and `sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture
+2. a `--visual-selector` on a `display: contents` landmark such as `<main>` resolves to the union of its painted descendants instead of failing on a zero box; a selector with several matches uses the first one that paints
 
 ## Raw downloads
 
