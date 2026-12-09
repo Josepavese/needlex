@@ -21,7 +21,7 @@ needlex
 11. `needlex support bundle --out DIR`
 12. `needlex doctor [--json]`
 13. `needlex fetch <url> [--assets]`
-14. `needlex session login --profile DIR --url URL --session PATH`
+14. `needlex session login --profile DIR --url URL --session PATH [--credentials-file PATH] [--render-cookie-origin ORIGIN]...`
 15. `needlex prune (--all | --older-than-hours N | --embedding-cache)` — also removes visual capture artifacts under `<state>/visual`
 16. `needlex mcp` / `needlex tool-catalog --provider openai|anthropic`
 17. `needlex act <session-id> (--click REF | --type REF --text TEXT [--enter])`
@@ -448,11 +448,47 @@ user to close the browser, then writes a session containing only the profile
 path. A browser that cannot be started fails the command; a normal user exit is
 not treated as a login failure, but zero imported cookies still prevents a
 useless session file.
-It imports the profile cookies when the session is used; it never reads or
-writes the password. Use `--browser /path/to/chrome` when the configured
+It imports the profile cookies when the session is used; guided mode never reads
+or writes the password. Use `--browser /path/to/chrome` when the configured
 renderer is a headless shell. Existing session files are never overwritten,
 and a profile already owned by a running browser (its `SingletonLock` exists)
 is rejected instead of importing stale cookies.
+
+### Automated username/password login
+
+When the caller already owns the credentials and the provider uses a plain
+username/password form, `--credentials-file` performs the login in a headless
+Chromium instead of opening an interactive window:
+
+```bash
+chmod 600 "$HOME/.config/needlex/login.txt"
+printf '%s\n%s\n' "$LOGIN_USER" "$LOGIN_PASSWORD" > "$HOME/.config/needlex/login.txt"
+
+needlex session login \
+  --profile "$HOME/.local/share/needlex/browser-login" \
+  --url "https://app.example.com/" \
+  --session "$HOME/.config/needlex/app.json" \
+  --credentials-file "$HOME/.config/needlex/login.txt" \
+  --render-cookie-origin "https://api.example.com"
+```
+
+The file must contain exactly two non-empty lines: the username on line 1 and
+the password on line 2. Never pass the password as a command-line flag. The
+command fills the first visible username/password form, submits it, waits for
+the password step to disappear, and refuses to write a session when the login
+is rejected, times out, or reaches an MFA, passkey or captcha step. Those
+challenges are deliberately not automated; rerun guided login without
+`--credentials-file` and complete them once. Credentials are read only into
+process memory: they are not echoed, logged or written into the session file.
+
+`--render-cookie-origin` is repeatable. After login, Needle-X visits each exact
+origin once so its cookie is established in the same persistent profile, then
+stores the origins as `render_cookie_origins` in the new session. This is how a
+task host and an authenticated sibling API can share one command-created
+session. Origins accept only `scheme://host[:port]` (no path, wildcard or
+userinfo), are limited to 16, and require a matching imported cookie; the
+session is not written otherwise. The options apply only with
+`--credentials-file`.
 
 Browser cookie import supports Chromium's plaintext cookies and the legacy
 Linux `v10`/`v11` AES-CBC format (for example Chrome started with

@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.63
+version: v0.1.64
 description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
 ---
 
@@ -63,7 +63,14 @@ navigation session instead of escalating for login-gated HTTP content:
 - A session may reference a Chromium `browser_profile`; its cookies are imported
   server-side and explicit session cookies override matching profile cookies.
   A guided `needlex session login` writes such a session without exposing the
-  user's password to Needle-X.
+  user's password to Needle-X. For a plain username/password form, automated
+  login reads the username and password from the two lines of
+  `--credentials-file PATH` and runs headless; add repeatable
+  `--render-cookie-origin ORIGIN` to establish exact sibling cookies after
+  login. MFA, passkey and captcha are explicit failures, so fall back to guided
+  login once for those. Never put the password on the command line. If a
+  successful headless login imports zero cookies, use a full Chrome executable
+  with `--browser` or fall back to guided login.
 - Header rules are scoped to one `scheme://host[:port]`; cookies are scoped by
   domain. Cross-origin redirects and assets do not receive another origin's
   credentials. The browser renderer applies the same request-header rules.

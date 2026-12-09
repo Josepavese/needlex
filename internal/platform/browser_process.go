@@ -174,25 +174,65 @@ func launchBrowserWithTLS(ctx context.Context, path, proxyURL string, insecureTL
 	if err != nil {
 		return nil, fmt.Errorf("create render profile: %w", err)
 	}
-	args := append(browserArgsWithTLS(path, profile, proxyURL, insecureTLS), "--remote-debugging-port=0",
-		"--remote-debugging-address="+cdpLoopbackHost, "about:blank")
+	return launchBrowserAtProfile(ctx, path, profile, proxyURL, insecureTLS, nil, true)
+}
+
+// LaunchBrowserForLogin starts a headless browser with a persistent profile so
+// the caller can complete an automated login through CDP and import the
+// resulting cookies. It never removes the profile: that profile is the login
+// artifact, not disposable render state.
+func LaunchBrowserForLogin(ctx context.Context, path, profile, profileName string) (BrowserProcess, error) {
+	path, err := FindBrowserPath(path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBrowserLaunchFailed, err)
+	}
+	profile, err = filepath.Abs(strings.TrimSpace(profile))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBrowserLaunchFailed, err)
+	}
+	if err := os.MkdirAll(profile, 0o700); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBrowserLaunchFailed, err)
+	}
+	if _, err := os.Lstat(filepath.Join(profile, "SingletonLock")); err == nil {
+		return nil, fmt.Errorf("%w: browser profile is already in use; close the browser or remove %s if the lock is stale", ErrBrowserLaunchFailed, filepath.Join(profile, "SingletonLock"))
+	}
+	extra := []string{"--password-store=basic", "--profile-directory=" + profileName}
+	p, err := launchBrowserAtProfile(ctx, path, profile, "", false, extra, false)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBrowserLaunchFailed, err)
+	}
+	return p, nil
+}
+
+func launchBrowserAtProfile(ctx context.Context, path, profile, proxyURL string, insecureTLS bool, extra []string, cleanupProfile bool) (BrowserProcess, error) {
+	args := append(browserArgsWithTLS(path, profile, proxyURL, insecureTLS), extra...)
+	args = append(args, "--remote-debugging-port=0", "--remote-debugging-address="+cdpLoopbackHost, "about:blank")
 	cmd := exec.Command(path, args...)
 	cleanup, err := prepareBrowserProcess(cmd)
 	if err != nil {
-		return nil, errors.Join(err, os.RemoveAll(profile))
+		if cleanupProfile {
+			err = errors.Join(err, os.RemoveAll(profile))
+		}
+		return nil, err
 	}
-	cleanupProfile := func() error { return errors.Join(os.RemoveAll(profile), cleanup()) }
+	cleanupState := func() error {
+		if cleanupProfile {
+			return errors.Join(os.RemoveAll(profile), cleanup())
+		}
+		return cleanup()
+	}
 	cmd.WaitDelay = browserShutdownGrace
 	stderr := &browserOutput{limit: browserDiagnosticBytes, watchEndpoint: true}
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
-		return nil, errors.Join(fmt.Errorf("start renderer %s: %w", filepath.Base(path), err), cleanupProfile())
+		err = errors.Join(fmt.Errorf("start renderer %s: %w", filepath.Base(path), err), cleanupState())
+		return nil, err
 	}
 	p := &browserProcess{cmd: cmd, done: make(chan struct{})}
 	go func() {
 		p.waitErr = cmd.Wait()
 		_ = killBrowserProcess(cmd)
-		p.cleanupErr = cleanupProfile()
+		p.cleanupErr = cleanupState()
 		close(p.done)
 	}()
 	tick := time.NewTicker(browserStartupPoll)
