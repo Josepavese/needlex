@@ -27,6 +27,7 @@ var mcpToolHandlersByName = map[string]func(Runner, map[string]any) (map[string]
 	"web_crawl":  Runner.callMCPCrawlTool,
 	"web_query":  Runner.callMCPQueryTool,
 	"web_read":   Runner.callMCPReadTool,
+	"web_act":    Runner.callMCPActTool,
 	webFetchTool: Runner.callMCPFetchTool,
 	"web_replay": Runner.callMCPReplayTool,
 	"web_diff":   Runner.callMCPDiffTool,
@@ -200,6 +201,7 @@ func (r Runner) callMCPReadTool(args map[string]any) (map[string]any, error) {
 		UserAgent:          stringArg(args, "user_agent"),
 		RenderMode:         stringArg(args, "render"),
 		Visual:             visual,
+		Explore:            boolArg(args, "explore"),
 	}, "mcp")
 	if err != nil {
 		return nil, err
@@ -253,6 +255,7 @@ func mcpTools() []mcpTool {
 		mcpCrawlTool(),
 		mcpQueryTool(),
 		mcpReadTool(),
+		mcpActTool(),
 		mcpFetchTool(),
 		mcpReplayTool(),
 		mcpDiffTool(),
@@ -337,6 +340,7 @@ func mcpReadTool() mcpTool {
 			"visual_selector":     visualSelectorSchema(),
 			"visual_tiles":        visualTilesSchema(),
 			"visual_annotate":     visualAnnotateSchema(),
+			"explore":             map[string]any{"type": "boolean", "description": "Start a dialog session: persist the annotated map and return explore.id plus explore.refs. Then use web_act with that session id to click a ref or fill an input; the current map refs are what act accepts."},
 			"include_diagnostics": includeDiagnosticsSchema("document, document_extraction, web_ir, result_pack and agent_context"),
 		}), "url"),
 			map[string]any{"url": "https://example.com", "objective": "Extract pricing and policy details", "retrieval_effort": "standard"},
@@ -345,8 +349,61 @@ func mcpReadTool() mcpTool {
 			map[string]any{"url": "https://example.com/docs", "objective": "Capture the whole documentation page and read it in tiles", "visual": "full"},
 			map[string]any{"url": "https://example.com/pricing", "objective": "Look only at the comparison table", "visual": "region", "visual_selector": "#compare"},
 			map[string]any{"url": "https://example.com", "objective": "Inspect the full compiled packet", "include_diagnostics": true},
+			map[string]any{"url": "https://example.com", "objective": "Open a dialog session and act on its map", "visual": "viewport", "explore": true},
 		),
 	}
+}
+
+func mcpActTool() mcpTool {
+	return mcpTool{
+		Name:        "web_act",
+		Description: "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref that no longer exists or changed kind is refused with action_ref_stale or action_target_changed instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map).",
+		InputSchema: schemaExamples(toolSchema(withSessionToolSchema(map[string]any{
+			"session_id": map[string]any{"type": "string", "description": "explore.id returned by web_read with explore=true"},
+			"action":     map[string]any{"type": "string", "enum": []string{"click", "type"}, "description": "click a control, or type text into an input"},
+			"ref":        map[string]any{"type": "string", "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3"},
+			"text":       map[string]any{"type": "string", "description": "text to enter; required with action=type"},
+			"submit":     map[string]any{"type": "boolean", "description": "press Enter after typing so the form submits in the same page state; ignored for click"},
+		}), "session_id", "action", "ref"),
+			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "e4"},
+			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "bottone 1"},
+			map[string]any{"session_id": "exp_261209120000abcd", "action": "type", "ref": "campo 2", "text": "Milano"},
+		),
+	}
+}
+
+func (r Runner) callMCPActTool(args map[string]any) (map[string]any, error) {
+	cfg, err := config.Load(stringArg(args, "config_path"))
+	if err != nil {
+		return nil, fmt.Errorf("load config: %w", err)
+	}
+	sessionID := strings.TrimSpace(stringArg(args, "session_id"))
+	stored, err := r.loadExploreSession(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	session, _, err := sessionFromMCPArgs(args, cfg, stored.URL)
+	if err != nil {
+		return nil, err
+	}
+	action, err := actionFromSurfaces(stringArg(args, "action"), stringArg(args, "ref"), stringArg(args, "text"), boolArg(args, "submit"))
+	if err != nil {
+		return nil, err
+	}
+	visual, err := r.actVisualRequest(cfg, stored.URL)
+	if err != nil {
+		return nil, err
+	}
+	resp, artifacts, err := r.executeReadWithSurface(cfg, session, coreservice.ReadRequest{
+		URL:       stored.URL,
+		SessionID: sessionID,
+		Action:    action,
+		Visual:    visual,
+	}, "mcp")
+	if err != nil {
+		return nil, err
+	}
+	return mcpCompactResult(compactReadResponse(resp), artifacts, nil), nil
 }
 
 func mcpReplayTool() mcpTool {

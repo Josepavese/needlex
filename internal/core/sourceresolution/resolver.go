@@ -38,6 +38,8 @@ type Request struct {
 	// Visual asks for a raster of the same render. It escalates to a render
 	// even when the static surface alone would have covered the objective.
 	Visual rendering.VisualRequest
+	// Action acts on one control of the visual map during that render.
+	Action *rendering.ActionRequest
 }
 
 type Resolver struct {

@@ -89,6 +89,8 @@ Render rule:
 12. `--visual viewport|full|region` captures a raster of the same render: `--visual-region x,y,width,height` or `--visual-selector CSS` address a section, and `--visual-tiles=false` disables tiling. Evidence lands under the state root `visual/` directory with a `visual_capture` manifest in the packet; it is never OCR and never ranking input
 13. `render.visual.max_pixels`, `max_height`, `max_bytes`, `tile_height` and `max_tiles` bound the artifact, and a capture that stops short reports `complete=false` with `capped_by` instead of pretending to be the whole page
 14. `--visual-annotate off` disables the interactive map; `render.visual.annotate` sets the default and `render.visual.max_elements` (default 200) bounds the list carried in the packet. The same directory holds `interactive.json`, the whole capture up to `collection_limit` (2,000 controls), while tiles and the image contain only the page area plus an optional legend band (`body_height`)
+15. `--explore` turns a read into the first step of a dialog: the packet gains an `explore` handle, and `needlex act <handle> --click REF` or `--type REF --text TEXT [--enter]` performs one mapped step and returns a fresh read with a new map. Each step reopens the stored URL, so URL navigation and form submits persist while transient DOM state does not
+16. dialog sessions are private files under `<state-root>/explore` (mode `0600`), expire after 7 days, keep the last 50 steps, and are safe to discard; they hold no credentials and the page itself is re-fetched with the caller's session on each step
 
 Example benchmark override:
 
@@ -371,7 +373,7 @@ Transport behavior:
 3. replies in the same framing style used by the client
 
 Advertised tool surface:
-1. `tools/list` exposes 7 core `web_*` tools: `web_read`, `web_query`, `web_crawl`, `web_proof`, `web_replay`, `web_diff`, `web_prune`
+1. `tools/list` exposes 9 core `web_*` tools: `web_read`, `web_act`, `web_query`, `web_crawl`, `web_fetch`, `web_proof`, `web_replay`, `web_diff`, `web_prune`
 2. `tools/list` also exposes `memory` and `analytics` as advanced dispatchers
 3. `memory` actions are `stats`, `search`, `prune`, `export`, `import`, and `rebuild_index`
 4. `analytics` actions are `stats`, `recent_runs`, `value_report`, `hosts`, `providers`, `failures`, `daily`, and `export`

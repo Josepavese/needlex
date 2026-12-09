@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.58
+version: v0.1.59
 description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
 ---
 
@@ -14,7 +14,7 @@ Needle-X must not impose or suggest a numeric candidate limit. If the agent choo
 
 A page title is optional. Use the source URL and proof references for attribution when the title is absent.
 
-Use Needle-X first when the value is compact semantic evidence, proof-backed snippets, and low-token context for agent reasoning. Needle-X also reads public PDFs with embedded text and reports page-aware proof, coverage, limits and a full SHA-256 of the received bytes. It renders client-rendered pages and captures textual application data from fetch/XHR, SSE, and WebSocket payloads, so dynamic pages are in scope before any external escalation. The same render can also deliver a bounded raster of the page as `viewport`, `full`, or `region`, which answers "what does this page actually paint" without opening a second browser session. When the caller already owns the credentials, Needle-X can also acquire authenticated HTTP surfaces and inject session cookies into an isolated browser render. Escalate when the task depends on unbounded image bytes, full-document completeness, or client-side interaction.
+Use Needle-X first when the value is compact semantic evidence, proof-backed snippets, and low-token context for agent reasoning. Needle-X also reads public PDFs with embedded text and reports page-aware proof, coverage, limits and a full SHA-256 of the received bytes. It renders client-rendered pages and captures textual application data from fetch/XHR, SSE, and WebSocket payloads, so dynamic pages are in scope before any external escalation. The same render can also deliver a bounded raster of the page as `viewport`, `full`, or `region`, which answers "what does this page actually paint" without opening a second browser session. When the caller already owns the credentials, Needle-X can also acquire authenticated HTTP surfaces and inject session cookies into an isolated browser render. Escalate when the task depends on unbounded image bytes, full-document completeness, or multi-step interaction that a single dialog step cannot carry.
 
 ## Policy Compatibility
 
@@ -40,7 +40,7 @@ Use Needle-X when the task needs:
 Do not rely on Needle-X alone when the task needs:
 
 1. computed CSS values, exact coordinates, or rendered styling rules; capture shows the result, not the cascade
-2. interactive widget state: forms, canvas, maps, drag interactions, or anything requiring clicks or scrolling
+2. multi-step widget flows: drag, hover-only menus, canvas or map input, or state that must persist across calls; a single mapped click or type step is supported, autonomous interaction is not
 3. login-gated content without caller-provided credentials, paywalled state, cart/session state, or user-specific pages; when the caller owns a session, pass it explicitly instead of escalating
 4. exact asset bytes when the runtime does not advertise `web_fetch`
 5. legal/compliance-grade full-document review where omitted text is unacceptable
@@ -87,18 +87,22 @@ command is available.
 
 Prefer MCP tools when available:
 
-1. `web_read`: primary tool; read one known URL and return compact proof-backed context. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add `document_extraction` (schema `needlex.document.read.v1`) with `raw_sha256`, `source_bytes`, page counts, coverage, truncation and limits; chunks carry `page_start`/`page_end` and proof spans carry `page`. Set `visual` to `viewport`, `full`, or `region` (with `visual_region` or `visual_selector`) to also receive a raster of the same render plus a `visual_capture` manifest. Its default response is the compact packet plus trace/proof/fingerprint paths; set `include_diagnostics: true` only when you need the full document, document_extraction, Web IR, result pack and agent context.
-2. `web_query`: route within a known site or documentation family only when a verified `seed_url` is supplied. Same compact default as `web_read`; `include_diagnostics: true` adds `plan` and the full diagnostics object.
-3. `web_crawl`: traverse bounded same-domain links from a seed URL.
-4. `web_proof`: inspect saved proof or trace records when evidence must be audited.
-5. `analytics`: advanced diagnostics only. Use `action="recent_runs"`, `action="stats"`, or `action="value_report"` when debugging retrieval behavior or showing value.
-6. `memory`: advanced local semantic memory inspection only. Use `action="search"` or `action="stats"` when checking whether Needle-X already knows a source.
+1. `web_read`: primary tool; read one known URL and return compact proof-backed context. Add `explore: true` to start a dialog session: the reply carries an `explore` handle (`id`, `url`, `refs`, `steps`) and the current map. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add `document_extraction` (schema `needlex.document.read.v1`) with `raw_sha256`, `source_bytes`, page counts, coverage, truncation and limits; chunks carry `page_start`/`page_end` and proof spans carry `page`. Set `visual` to `viewport`, `full`, or `region` (with `visual_region` or `visual_selector`) to also receive a raster of the same render plus a `visual_capture` manifest. Its default response is the compact packet plus trace/proof/fingerprint paths; set `include_diagnostics: true` only when you need the full document, document_extraction, Web IR, result pack and agent context.
+2. `web_act`: one dialog step on the map returned by `web_read` with `explore: true`. Pass `session_id`, `action` (`click` or `type`), `ref` (`e12` or a phrase such as `bottone 1`), and for `type` the `text` plus optional `submit: true`. The reply is a fresh read with an `action` receipt and a new map; refs are renumbered, so use the new map for the next step.
+3. `web_query`: route within a known site or documentation family only when a verified `seed_url` is supplied. Same compact default as `web_read`; `include_diagnostics: true` adds `plan` and the full diagnostics object.
+4. `web_crawl`: traverse bounded same-domain links from a seed URL.
+5. `web_proof`: inspect saved proof or trace records when evidence must be audited.
+6. `analytics`: advanced diagnostics only. Use `action="recent_runs"`, `action="stats"`, or `action="value_report"` when debugging retrieval behavior or showing value.
+7. `memory`: advanced local semantic memory inspection only. Use `action="search"` or `action="stats"` when checking whether Needle-X already knows a source.
 
 Use CLI fallback when MCP is unavailable:
 
 ```bash
 needlex read https://example.com --json
 needlex read https://example.com --json --visual full
+needlex read https://example.com --explore --json --visual viewport
+needlex act exp_261209120000abcd --click "bottone 1" --json
+needlex act exp_261209120000abcd --type "campo 1" --text Milano --enter --json
 needlex read https://example.com/pricing --json --visual-selector "#compare"
 needlex read https://example.com/sample.pdf --objective "Extract page evidence" --render off --json
 needlex fetch https://example.com --assets --out-dir ./page-source
@@ -179,8 +183,8 @@ Anti-overclaim checklist:
 
 Escalate beyond Needle-X when:
 
-1. the user asks for computed CSS, exact pixel measurements, or behavior that needs clicks or typing; `visual` proves appearance, not interaction
-2. the page is heavily interactive or JavaScript-driven and Needle-X returns only shell text; capture alone does not drive widgets, because clicking, typing and scrolling a target stay out of scope
+1. the user asks for computed CSS or exact pixel measurements; `visual` proves appearance, not the cascade
+2. the page is heavily interactive or JavaScript-driven and Needle-X returns only shell text; a single mapped click or type step is available, but multi-step flows, drag, hover-only controls and canvas input stay out of scope
 3. the compact packet lacks the field, row, code block, or asset the user asked about
 4. proof references are absent for a claim that needs verification
 5. `uncertainty` is high or the extracted evidence does not support the task
@@ -210,7 +214,7 @@ Needle-X compacted the selected documentation page, but the requested data depen
 4. `degraded` with `degrade_reason` reports a downgraded artifact: `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it, `full_capture_failed` when only a viewport frame could be produced, or a tile failure.
 5. `tiles` are the readable artifact for a tall page. A multi-megapixel image is downscaled by vision consumers until body text stops being legible, so read `tile-001.png` and its siblings instead of the full raster when you need to read text. `downscaled: true` marks a tile wider than a vision consumer ingests without reduction.
 6. `error` reports a capture that could not happen at all (no browser path, disabled by config, selector matched nothing, non-HTML surface). The text read still succeeds; do not invent an image when `error` is set.
-7. Capture is read-only evidence. It never becomes ranking text, it is never OCR, and it never triggers clicks, typing, or scroll gestures beyond a bounded lazy-load pass before a `full` capture.
+7. Capture is read-only evidence. It never becomes ranking text, it is never OCR, and building a map triggers no clicks or typing; the only input dispatch is an explicit dialog step (`web_act` / `needlex act`), which runs before the response capture and is reported in `action`.
 8. Artifacts live under the state root `visual/` directory and are pruned with `needlex prune`. In MCP responses the paths are absolute; open the listed file instead of re-capturing.
 9. Two rendering facts are visible in the raster: `position:fixed`/`sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture; and a `visual_selector` on a `display:contents` landmark resolves to the union of its painted descendants instead of failing with a zero box.
 
@@ -223,16 +227,30 @@ Every actionable control inside the capture is outlined on the image in its kind
 | `#1E6FFF` | `link` | `a`/`area` with a real `href` |
 | `#12A150` | `button` | `button`, submit/button/reset/image inputs, `summary`, `role=button, tab, menuitem, switch` |
 | `#E0930B` | `input` | text inputs, `select`, `textarea`, `contenteditable`, `role=checkbox, radio, textbox, combobox` |
-| `#A855F7` | `js` | a non-native control driven by a click handler or a `javascript:` href |
+| `#A855F7` | `js` | a non-native control driven by a real click/pointer listener or a `javascript:` href; a `role=link` or `href="#"` control with no destination is reported as `js` |
 | `#6B7280` | `disabled` | `disabled` attribute or `aria-disabled="true"` |
 
 1. Orient before reading: use the map to find the navigation, the primary action and the form the objective needs, then read the compiled text for the content itself.
 2. `total` counts every visible control on the page; `captured` counts the ones inside the capture (the element budget is spent on the captured window, not on the first controls in DOM order). `elements` is the first `render.visual.max_elements` of them, numbered `e1..eN` in reading order; `truncated: true` means the packet list was cut, while `interactive.path` (`interactive.json`) holds the whole capture up to `collection_limit` (2,000 controls), and its own `truncated` means that collection bound was hit.
 3. `ref` names a control in this capture only. `key` is a short stable hash of the DOM path, so the same control keeps its key across captures: correlate with `key`, never assume `e7` means the same thing later.
-4. `kind` is what the control is; `scripted: true` adds that it also runs JavaScript (`onclick` handler or `javascript:` href). A `disabled` control is drawn and counted as `disabled`, so a dead action is never mistaken for an available one.
+4. `kind` is what the control is; `scripted: true` adds that it also runs JavaScript, backed by real listener evidence for non-native controls (not just an inline `onclick`). Inputs also carry `label`, `placeholder`, `required`, `filled` and `type`, and a filled input is tinted on the image. A `disabled` control is drawn and counted as `disabled`, so a dead action is never mistaken for an available one.
 5. `rect` is in page CSS pixels and includes the scroll offset, so it stays meaningful for `viewport`, `full` and `region` captures. `body_height` is the page area and `height` includes the legend band; tiles cover only the page area.
-6. The map never clicks, types or focuses. It reports what the page offers; the action itself is outside Needle-X.
+6. The map itself is read-only: it never clicks, types or focuses while it is built. To act, start a dialog with `explore: true` and call `web_act` (or `needlex act`); only refs from the current map are accepted and you never supply a selector or JavaScript.
 7. `interactive.error` means the DOM map could not be read and the image is unannotated; the capture and the text remain valid.
+8. The map walks open shadow roots and same-origin iframes, so a component button or a field inside a frame appears with page-accurate coordinates. A closed shadow root or a cross-origin frame cannot be read from the page and is not listed.
+
+### Acting on the map (dialog sessions)
+
+When the shortest path to the content is the page's own control, use a dialog step instead of escalating:
+
+1. `web_read` with `explore: true` (CLI `--explore`) returns `explore.id`, the session URL, `refs` and `steps`. The map in that response is the authorization for the step.
+2. `web_act` (CLI `needlex act <id>`) performs exactly one step: `click` a mapped control or `type` into a mapped input. `ref` is `eN` or the phrase `<kind> <position>`: `link`/`collegamento`, `button`/`bottone`/`pulsante`, `input`/`campo`, `js`, `disabled`/`disabilitato`; position counts that kind in reading order, so `bottone 1` need not be `e1`.
+3. `type` needs `text`; `submit: true` (CLI `--enter`) presses Enter in the same page state, which is how a search form is submitted. Without it, typed text exists only until the next call reopens the page.
+4. The reply carries `action` (`ref` resolved, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`) and a fresh read with a new map. Use the new refs for the next step; the old ones are stale.
+5. Each call reopens the stored URL: navigation and form submits persist, transient DOM state (open menus, toggles, autocomplete lists) does not. A link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the new frame content.
+6. Failures are explicit and never degrade into a static read: `action_ref_stale` (ref no longer in the map), `action_target_changed` (control changed kind), `action_target_obscured` (covered at every sampled point), `action_target_disabled`, `action_target_not_editable`, plus session errors such as `explore_ref_unknown` (bad position or kind) and `explore_session_conflict`. If a step fails, re-read the page rather than guessing another ref.
+7. The handle is safe to keep for the task: sessions are private files under the state root, expire after 7 days, keep the last 50 steps, and store no credentials. The page is fetched again with the caller's session on each step.
+8. Do not script long autonomous sequences: verify the returned map or text between steps, and stop when the objective is met or the map no longer offers the control.
 
 Use visual evidence to confirm a verdict, not to replace reading: the raster proves what the page shows, while chunks, proof spans and `signals` prove what the text says.
 

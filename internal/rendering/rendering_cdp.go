@@ -121,6 +121,13 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 	if err := interceptor.takeError(); err != nil {
 		return Page{}, err
 	}
+	var action *ActionResult
+	if req.Action != nil {
+		action, err = r.performAction(ctx, cdp, sessionID, collector, interceptor, req)
+		if err != nil {
+			return Page{}, err
+		}
+	}
 	snapshotCtx, cancelSnapshot := context.WithTimeout(ctx, renderSnapshotBudget(req.Timeout))
 	defer cancelSnapshot()
 	html, err := cdp.evaluateString(snapshotCtx, sessionID, `document.documentElement ? document.documentElement.outerHTML : ""`)
@@ -161,5 +168,6 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 		NetworkResources: networkResources,
 		NetworkStats:     networkStats,
 		Visual:           visual,
+		Action:           action,
 	}, nil
 }

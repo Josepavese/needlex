@@ -215,6 +215,7 @@ func TestTransportStoreImportsAreExplicitlyScoped(t *testing.T) {
 		"runtime_ops.go": {},
 		"mcp_tools.go":   {},
 		"cli_prune.go":   {},
+		"explore.go":     {}, // the dialog handle's URL scopes the act session
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {

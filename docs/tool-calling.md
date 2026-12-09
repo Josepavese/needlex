@@ -20,17 +20,20 @@ That means the correct Needle-X strategy is:
 
 Needle-X currently exposes these MCP tools:
 1. `web_read`
-2. `web_query`
-3. `web_crawl`
-4. `web_proof`
-5. `web_replay`
-6. `web_diff`
-7. `web_prune`
-8. `memory`
-9. `analytics`
-10. `web_fetch`
+2. `web_act`
+3. `web_query`
+4. `web_crawl`
+5. `web_proof`
+6. `web_replay`
+7. `web_diff`
+8. `web_prune`
+9. `memory`
+10. `analytics`
+11. `web_fetch`
 
 The core retrieval surface is the `web_*` group.
+`web_act` is the dialog step: it acts on a control from the map returned by
+`web_read` with `explore: true` and returns a fresh read plus a new map.
 `memory` and `analytics` are advanced dispatch tools with an explicit `action` parameter.
 They keep non-core observability and maintenance operations out of the primary retrieval tool list.
 

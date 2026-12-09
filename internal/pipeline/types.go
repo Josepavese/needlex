@@ -57,6 +57,8 @@ type RawPage struct {
 	// Visual is the raster manifest of the render that produced this page. It
 	// is evidence about the painted surface, never text input.
 	Visual *rendering.VisualCapture
+	// Action is the receipt of the map action executed before this snapshot.
+	Action *rendering.ActionResult
 }
 
 func IsHTMLLikeRawPage(page RawPage) bool {

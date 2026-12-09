@@ -64,8 +64,68 @@ func drawVisualElement(target *image.RGBA, element VisualElement, origin VisualR
 	if box.Dx() >= visualBoxMinSide && box.Dy() >= visualBoxMinSide {
 		thickness = 2
 	}
+	if element.Kind == visualKindInput {
+		// Inputs are the fields an agent can fill: tint the area so they stand
+		// out from buttons, and darken it when the field already holds a value.
+		tintVisualRect(target, box, inputTint(element.Filled))
+	}
 	strokeVisualRect(target, box, ink, thickness)
 	drawVisualBadge(target, box, strings.TrimPrefix(element.Ref, "e"), ink)
+	if element.Kind == visualKindInput && element.Type != "" && box.Dx() >= 48 {
+		drawInputTypeChip(target, box, element.Type, element.Required, ink)
+	}
+}
+
+// inputTint keeps filled fields visibly different without hiding the page text
+// underneath: the image is still evidence of what was painted.
+func inputTint(filled bool) color.RGBA {
+	alpha := uint8(26)
+	if filled {
+		alpha = 58
+	}
+	return color.RGBA{R: 224, G: 147, B: 11, A: alpha}
+}
+
+func tintVisualRect(target *image.RGBA, box image.Rectangle, tint color.RGBA) {
+	box = box.Intersect(target.Bounds())
+	alpha := float64(tint.A) / 255
+	for y := box.Min.Y; y < box.Max.Y; y++ {
+		for x := box.Min.X; x < box.Max.X; x++ {
+			dst := target.RGBAAt(x, y)
+			target.SetRGBA(x, y, color.RGBA{
+				R: uint8(float64(tint.R)*alpha + float64(dst.R)*(1-alpha)),
+				G: uint8(float64(tint.G)*alpha + float64(dst.G)*(1-alpha)),
+				B: uint8(float64(tint.B)*alpha + float64(dst.B)*(1-alpha)),
+				A: 255,
+			})
+		}
+	}
+}
+
+// drawInputTypeChip names the input type on the right edge, so a reader of the
+// image knows a search box from a checkbox without opening the manifest.
+func drawInputTypeChip(target *image.RGBA, box image.Rectangle, inputType string, required bool, ink color.RGBA) {
+	label := inputType
+	if required {
+		label += "*"
+	}
+	scale := 1
+	textWidth := visualTextWidth(label, scale)
+	padding := 2
+	width := textWidth + padding*2
+	height := visualGlyphHeight*scale + padding*2
+	badgeWidth := visualTextWidth("88", visualBadgeScale) + 8
+	if width+badgeWidth+6 > box.Dx() {
+		return
+	}
+	x := box.Max.X - width
+	y := box.Min.Y
+	if height > box.Dy() {
+		y = box.Min.Y - height
+	}
+	y = max(y, target.Bounds().Min.Y)
+	fillVisualRect(target, image.Rect(x, y, x+width, y+height), ink)
+	drawVisualText(target, x+padding, y+padding, label, color.RGBA{R: 255, G: 255, B: 255, A: 255}, scale)
 }
 
 func strokeVisualRect(target *image.RGBA, box image.Rectangle, ink color.RGBA, thickness int) {

@@ -101,6 +101,8 @@ type compactReadOutput struct {
 	Decision           *compactDecision         `json:"decision_observation,omitempty"`
 	Acquisition        *compactAcquisition      `json:"acquisition_observation,omitempty"`
 	VisualCapture      *rendering.VisualCapture `json:"visual_capture,omitempty"`
+	Explore            *coreservice.ExploreView `json:"explore,omitempty"`
+	Action             *rendering.ActionResult  `json:"action,omitempty"`
 }
 
 type compactQueryOutput struct {
@@ -161,6 +163,8 @@ func compactReadResponse(resp coreservice.ReadResponse) compactReadOutput {
 		Decision:           compactDecisionFor(resp.AgentContext.Decision),
 		Acquisition:        compactAcquisitionFor(resp.AgentContext.Acquisition),
 		VisualCapture:      resp.Visual,
+		Explore:            resp.Explore,
+		Action:             resp.Action,
 	}
 }
 

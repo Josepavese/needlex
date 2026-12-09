@@ -57,10 +57,19 @@ Regola per `visual_capture`:
 7. l'immagine non e' input semantico, non passa da OCR e non entra nel ranking: e' evidenza separata dalla compilazione
 8. quando la cattura e' annotata compare `interactive`, la mappa testuale degli stessi controlli disegnati sull'immagine
 9. `interactive.total` conta tutti i controlli visibili nella pagina; `interactive.captured` conta quelli dentro la cattura; `interactive.elements` ne riporta i primi `render.visual.max_elements`, numerati `e1..eN` in ordine di lettura
-10. ogni elemento porta `ref` (valido solo per questa cattura), `key` (hash stabile del percorso DOM), `kind`, `tag`, `role`, `name`, `href`, `scripted`, `disabled` e `rect` in coordinate pagina
+10. ogni elemento porta `ref` (valido solo per questa cattura), `key` (hash stabile del percorso DOM), `kind`, `tag`, `role`, `name`, `href`, `label`, `placeholder`, `required`, `filled`, `scripted`, `disabled` e `rect` in coordinate pagina; gli input riempiti sono tinti nell'immagine e il tipo e' stampato sul bordo destro
 11. `interactive.legend` fissa il contratto colore-tipo (`link` #1E6FFF, `button` #12A150, `input` #E0930B, `js` #A855F7, `disabled` #6B7280) e `counts` riporta i totali per tipo
 12. `interactive.path` punta a `interactive.json`, che riporta l'intera cattura (fino a `collection_limit`, 2.000 controlli); `elements` nel packet resta limitato da `render.visual.max_elements`, e `truncated` dice quando la lista e' tagliata nel packet o, nel sidecar, quando e' stato raggiunto il limite di raccolta
-13. `body_height` e' l'area pagina, `height` include la fascia legenda; `interactive` non e' un'azione e non entra nel ranking
+13. `body_height` e' l'area pagina, `height` include la fascia legenda; `interactive` non entra nel ranking e non agisce: l'azione e' un passo separato e autorizzato dalla mappa corrente
+14. `scripted: true` deriva da listener reali (click/pointer) interrogati nel browser per i controlli non nativi, non dalla sola presenza di `onclick`; un `role=link` o `href="#"` senza destinazione e' classificato `js`
+15. `interactive` attraversa shadow root aperte e iframe same-origin: un controllo dentro un componente o dentro un frame compare nella stessa mappa con coordinate pagina corrette
+
+Regola per `action` e `explore`:
+1. `explore` compare solo quando la lettura e' stata aperta con `--explore` (CLI) o `explore: true` (MCP): riporta `id`, `url`, `refs`, `steps`, `created_at`, `updated_at`
+2. `action` compare solo su un passo `act`: riporta `action` (`click`/`type`), `ref` risolto, `kind`, `name`, `matched_by` (`key` o `kind+name`), `before_url`, `after_url`, `navigated`, `duration_ms` e, per `type`, `focused` e `text_length`
+3. `navigated` confronta l'URL top-level: un link dentro un iframe same-origin naviga il frame, quindi puo' restare `false` mentre la nuova mappa mostra il contenuto cambiato
+4. un ref vecchio fallisce con `action_ref_stale`, un controllo cambiato con `action_target_changed`, un controllo coperto con `action_target_obscured`; un'azione fallita non degrada in una lettura statica
+5. i ref vengono rinumerati a ogni risposta: la mappa restituita e' l'autorizzazione per il passo successivo
 
 Regola per `evidence`:
 1. il campo compare solo quando l'estrazione e' insufficiente, mai sulle pagine ordinarie

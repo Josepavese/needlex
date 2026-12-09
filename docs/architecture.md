@@ -218,9 +218,19 @@ Visual evidence is captured from the same CDP session that produced the text:
 5. tiles are cropped from the decoded capture once and written as individual PNGs; a vision consumer that downscales a multi-megapixel image would lose the text tiles preserve
 6. a refused full-page capture degrades to a viewport frame with `capture_failed`; a capture that cannot happen at all carries `error` while the text read still succeeds
 7. the manifest (`rendering.VisualCapture`) is carried by the page through `pipeline.RawPage` into the packet as `visual_capture`; it never enters the semantic evidence path and it never becomes ranking text
-8. the interactive map is collected once by a read-only `Runtime.evaluate` expression that returns page-coordinate rects, accessible names and a DOM path hash; it attaches no listener and never clicks, types or focuses
+8. the interactive map is collected once by a read-only `Runtime.evaluate` expression that returns page-coordinate rects, accessible names, input metadata (label, placeholder, required, filled) and a DOM path hash; it walks open shadow roots and same-origin iframes so component and frame controls join the same map, and it attaches no listener and never clicks, types or focuses
 9. annotation is drawn locally on the captured pixels: a box per control in its kind color, a numbered ref, and a legend band appended below the page area. Drawing in Go keeps the page unmodified and adds no image or font dependency; the legend band is reported as `body_height` versus `height`, so tiles and coverage stay page-accurate
 10. the map is delivered twice from one collection: drawn on the image for vision consumers and carried as text (`visual_capture.interactive`) with its legend and counts, so a text-only agent reads the same map
+11. `scripted` for non-native controls is evidence, not a guess: the renderer asks `DOMDebugger.getEventListeners` for real click/pointer listeners (bounded probe) because `addEventListener` leaves no attribute to read
+12. a destinationless `role=link` or `href="#"` control is classified `js`, so a `link` kind always means a click that can navigate
+
+Dialog sessions are the action surface:
+1. `read --explore` stores the capture's map and URL under the state root (`store.ExploreStore`, private files, 7-day TTL, 50 steps) and returns an opaque `exp_…` handle; later reads with the same handle continue the dialog
+2. `act` loads the handle, resolves the ref to a target (phrase `kind position` or `eN`), and forces a required render so an action can never degrade into a static DOM dump
+3. the renderer resolves the target by its stable DOM-path key with a unique `kind+name` fallback, scrolls it into view, hit-tests the point, dispatches trusted `Input.dispatchMouseEvent`/`Input.dispatchKeyEvent`/`Input.insertText`, and only then snapshots the page and captures the new map
+4. `type` selects the field, inserts text and optionally presses Enter in the same page state, because the next CLI call reopens the URL and transient DOM state would be gone
+5. a stale ref, a changed control kind, a disabled target, a covered point or an unsupported action fails with a specific error; the response never substitutes a read for a failed action
+6. the action receipt (`action`) and the next map are carried by the same packet, so the caller's authorization for step N+1 is the map step N returned
 
 Trace and packet contract for capture:
 1. the `render` stage records `visual_mode`, `visual_capture`, `visual_complete`, `visual_path` and, when present, `visual_capped_by` and `visual_error`
@@ -253,6 +263,7 @@ Canonical layout:
   domain_graph/
   fingerprint_graph/
   fingerprints/
+  explore/
   genome/
   logs/
     needlex.jsonl

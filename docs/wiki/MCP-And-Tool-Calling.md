@@ -31,15 +31,16 @@ Semantic prerequisite:
 
 Current MCP tool set:
 1. `web_read`
-2. `web_query`
-3. `web_crawl`
-4. `web_proof`
-5. `web_replay`
-6. `web_diff`
-7. `web_prune`
-8. `web_fetch`
-9. `memory`
-10. `analytics`
+2. `web_act`
+3. `web_query`
+4. `web_crawl`
+5. `web_proof`
+6. `web_replay`
+7. `web_diff`
+8. `web_prune`
+9. `web_fetch`
+10. `memory`
+11. `analytics`
 
 Authenticated navigation:
 1. `web_read`, `web_query`, `web_crawl` and `web_fetch` accept `session_path`, pointing to a navigation-session JSON file.
@@ -212,35 +213,61 @@ compact packet then carries `visual_capture` next to the excerpts:
 4. `degraded`/`degrade_reason` reports a downgraded artifact, and `error` reports a capture that could not happen while the text read still succeeded
 5. `tiles` are the readable artifact for a tall page
 6. `visual_annotate` is `elements` (default) or `off`: `elements` draws a box in the kind color, a numbered ref and a legend band, while `off` returns a clean image and no map
-7. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a click handler or a `javascript:` href
-8. `visual_capture.interactive` carries the same map as text: `total`, `captured`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json` (up to 2,000 controls, `collection_limit`; its own `truncated` reports that bound)
+7. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a real click/pointer listener or a `javascript:` href, and a `role=link` or `href="#"` control with no destination is reported as `js`
+8. `visual_capture.interactive` carries the same map as text: `total`, `captured`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `label`, `placeholder`, `required`, `filled`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json` (up to 2,000 controls, `collection_limit`; its own `truncated` reports that bound)
 9. `ref` is valid for one capture; `key` is a stable hash of the DOM path for correlating captures; `body_height` is the page area while `height` includes the legend band
-10. capture is evidence only: no OCR, no ranking input, no clicking or typing
+10. the map walks open shadow roots and same-origin iframes, and input boxes are tinted when filled with the input type printed at their right edge
+11. capture is evidence only: no OCR, no ranking input, and no clicking or typing while the map is built
+
+`web_read` with `explore: true` starts a dialog session instead of ending at
+the map:
+
+```json
+{"explore": {"id": "exp_261209120000abcd", "url": "https://www.wikipedia.org/",
+  "refs": 12, "steps": 0}}
+```
+
+Then `web_act` performs exactly one mapped step and returns a fresh read with a
+new map:
+
+```json
+{"name": "web_act",
+ "arguments": {"session_id": "exp_261209120000abcd", "action": "click", "ref": "bottone 1"}}
+```
+
+1. `ref` is the `eN` label or the phrase `<kind> <position>`: kind is `link`/`collegamento`, `button`/`bottone`/`pulsante`, `input`/`campo`, `js`, `disabled`/`disabilitato`, and position counts controls of that kind in reading order
+2. the action runs inside the render that produces the response, so the reply carries `action` (`ref`, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`) and the next `visual_capture.interactive` map
+3. `action: "type"` requires `text`; `submit: true` presses Enter in the same page state, which is how a search form is submitted
+4. a stale ref fails with `action_ref_stale`, a changed control with `action_target_changed`, a covered control with `action_target_obscured`; the action never degrades into a static DOM dump
+5. each call reopens the stored URL, so DOM state not represented in the URL (open menus, toggles, typed text) is not carried to the next call; navigation and form submits are
+6. a link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the frame's new content
+7. session files live under the state root (`explore/`), are private to the user, expire after 7 days and keep the last 50 steps
 
 ## Mapping
 
 1. `web_read` -> `needlex read`
-2. `web_query` -> `needlex query`
-3. `web_crawl` -> `needlex crawl`
-4. `web_proof` -> `needlex proof`
-5. `web_replay` -> `needlex replay`
-6. `web_diff` -> `needlex diff`
-7. `web_prune` -> `needlex prune`
-8. `memory` with `action="stats"` -> `needlex memory stats`
-9. `memory` with `action="search"` -> `needlex memory search`
-10. `memory` with `action="prune"` -> `needlex memory prune`
-11. `memory` with `action="export"` -> `needlex memory export`
-12. `memory` with `action="import"` -> `needlex memory import`
-13. `memory` with `action="rebuild_index"` -> `needlex memory rebuild-index`
-14. `analytics` with `action="stats"` -> `needlex analytics stats`
-15. `analytics` with `action="recent_runs"` -> `needlex analytics recent`
-16. `analytics` with `action="value_report"` -> `needlex analytics value-report`
-17. `analytics` with `action="hosts"` -> `needlex analytics hosts`
-18. `analytics` with `action="providers"` -> `needlex analytics providers`
-19. `analytics` with `action="failures"` -> `needlex analytics failures`
-20. `analytics` with `action="daily"` -> `needlex analytics daily`
-21. `analytics` with `action="export"` -> `needlex analytics export`
-22. `web_fetch` -> `needlex fetch`
+2. `web_act` -> `needlex act`
+3. `web_query` -> `needlex query`
+4. `web_crawl` -> `needlex crawl`
+5. `web_proof` -> `needlex proof`
+6. `web_replay` -> `needlex replay`
+7. `web_diff` -> `needlex diff`
+8. `web_prune` -> `needlex prune`
+9. `memory` with `action="stats"` -> `needlex memory stats`
+10. `memory` with `action="search"` -> `needlex memory search`
+11. `memory` with `action="prune"` -> `needlex memory prune`
+12. `memory` with `action="export"` -> `needlex memory export`
+13. `memory` with `action="import"` -> `needlex memory import`
+14. `memory` with `action="rebuild_index"` -> `needlex memory rebuild-index`
+15. `analytics` with `action="stats"` -> `needlex analytics stats`
+16. `analytics` with `action="recent_runs"` -> `needlex analytics recent`
+17. `analytics` with `action="value_report"` -> `needlex analytics value-report`
+18. `analytics` with `action="hosts"` -> `needlex analytics hosts`
+19. `analytics` with `action="providers"` -> `needlex analytics providers`
+20. `analytics` with `action="failures"` -> `needlex analytics failures`
+21. `analytics` with `action="daily"` -> `needlex analytics daily`
+22. `analytics` with `action="export"` -> `needlex analytics export`
+23. `web_fetch` -> `needlex fetch`
 
 ## Next
 

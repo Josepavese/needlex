@@ -24,13 +24,16 @@ needlex
 14. `needlex session login --profile DIR --url URL --session PATH`
 15. `needlex prune (--all | --older-than-hours N | --embedding-cache)` — also removes visual capture artifacts under `<state>/visual`
 16. `needlex mcp` / `needlex tool-catalog --provider openai|anthropic`
-17. `needlex version`
+17. `needlex act <session-id> (--click REF | --type REF --text TEXT [--enter])`
+18. `needlex version`
 
 ## Minimal Examples
 
 ```bash
 needlex read https://example.com --json
 needlex read https://example.com --json --visual full
+needlex read https://example.com --explore --json --visual viewport
+needlex act exp_261209120000abcd --click "bottone 1" --json
 needlex query https://example.com --goal "pricing" --json
 needlex proof proof_1 --json
 needlex analytics stats
@@ -204,11 +207,73 @@ Read it as a map, not as an instruction:
 5. `disabled` controls are drawn and counted as `disabled`, never as their native kind
 6. `counts` and the legend describe the captured controls, so with `truncated: true` they can exceed the boxes drawn: fewer boxes than controls, never a silent cut
 7. `interactive.path` is `interactive.json`, which carries the whole capture (up to 2,000 controls, `collection_limit`); the packet carries only the bounded head, and `truncated` inside the sidecar means the 2,000-control collection bound was hit
-8. the map never clicks, types or focuses anything: it reports what the page offers, not an action
+8. a destinationless `role=link` or `href="#"` control is reported as `js`, not `link`, because clicking it cannot navigate
+9. `scripted: true` is backed by real listener evidence for non-native controls: the renderer asks the debugger for click/pointer listeners, so `addEventListener` handlers are detected even without an inline attribute
+10. inputs carry `label`, `placeholder`, `required`, `filled` and `type`; the image tints input boxes and prints the type on their right edge, so a filled search field and an empty one are distinguishable without opening the manifest
+11. open shadow roots and same-origin iframes are walked: a component button and a field inside a frame appear in the same map with page-accurate coordinates
 
-Capture never runs OCR, never enters ranking, and never clicks or types on the
-page or on the controls it marks. Only a bounded lazy-load scroll precedes a
-`full` capture. Artifacts are pruned with `needlex prune`.
+Capture never runs OCR, never enters ranking, and never clicks or types while it
+builds the map. Only a bounded lazy-load scroll precedes a `full` capture.
+Artifacts are pruned with `needlex prune`.
+
+## Dialog sessions: act on the map
+
+`--explore` turns one read into the first step of a dialog. It persists the
+annotated map and returns an `explore` handle:
+
+```bash
+needlex read https://www.wikipedia.org --visual viewport --explore --json
+```
+
+```json
+{"explore": {"id": "exp_261209120000abcd", "url": "https://www.wikipedia.org/",
+  "refs": 12, "steps": 0, "created_at": "...", "updated_at": "..."}}
+```
+
+The next call acts on one control from the current map and returns a fresh read
+of the resulting page, with a new map, so each step's authorization is the map
+the previous step returned:
+
+```bash
+needlex act exp_261209120000abcd --click e12 --json
+needlex act exp_261209120000abcd --click "bottone 1" --json
+needlex act exp_261209120000abcd --type "campo 1" --text Milano --enter --json
+```
+
+A ref is either the `eN` label printed on the map or the same phrase a person
+uses: `<kind> <position>`, where kind is `link`/`collegamento`,
+`button`/`bottone`/`pulsante`, `input`/`campo`, `js` or
+`disabled`/`disabilitato`. Position counts controls of that kind in reading
+order, so `bottone 1` need not be `e1`. The resolved ref is reported back as
+`action.ref`.
+
+The action happens inside the same render that produces the response: the
+session URL is opened, the control is scrolled into view, hit-tested, clicked or
+filled through trusted input events, and the resulting page is captured and
+read. The response adds:
+
+```json
+{"action": {"action": "click", "ref": "e12", "kind": "button", "name": "Search",
+  "matched_by": "key", "before_url": "https://www.wikipedia.org/",
+  "after_url": "https://en.wikipedia.org/wiki/Milano", "navigated": true,
+  "duration_ms": 1626}}
+```
+
+`navigated` compares the top-level URL before and after. A link inside a
+same-origin iframe navigates that frame, so the top URL can stay unchanged while
+the returned map shows the new frame content. `--type` fills the field and
+`--enter` presses Enter in the same page state, which is what submits a search
+form; without `--enter` the text exists only until the next call reopens the
+page.
+
+Limits, stated rather than hidden:
+
+1. every act reopens the stored URL; DOM state that is not in the URL (typed text, toggles, open menus, transient SPA state) is not carried across calls, and a click that only mutates such state reports `navigated: false`
+2. refs are valid only for the map that returned them; a ref that no longer exists fails with `action_ref_stale`, and a control that changed kind fails with `action_target_changed` rather than clicking something else
+3. an action is never degraded to a static DOM dump: if the CDP render fails, `act` fails and says why
+4. only refs from the current map are accepted, only `click` and `type` are supported, and the caller never supplies a selector or JavaScript
+5. a control the top document can hit-test fails with `action_target_obscured` when another element covers every sampled point, instead of clicking the overlay; a control inside a shadow root or a frame is clicked at its reported map geometry, because the top document cannot see through that boundary
+6. session files live under `<state>/explore` with mode `0600`, expire after 7 days, and keep the last 50 steps; pass the same `--session`, headers or browser profile as `read` when the page needs the caller's credentials
 
 Two rendering facts show up in the raster:
 

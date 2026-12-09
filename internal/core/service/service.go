@@ -31,6 +31,12 @@ type ReadRequest struct {
 	// Visual asks for a raster of the same render, kept as separate evidence
 	// from the compiled text.
 	Visual rendering.VisualRequest
+	// Explore persists the captured map as a session an agent can act on.
+	Explore bool
+	// SessionID continues a session started by Explore.
+	SessionID string
+	// Action is executed on the stored map before the page is read.
+	Action *rendering.ActionRequest
 }
 
 type ReadResponse struct {
@@ -43,6 +49,8 @@ type ReadResponse struct {
 	Trace              proof.RunTrace           `json:"trace"`
 	Replay             proof.ReplayReport       `json:"replay"`
 	Visual             *rendering.VisualCapture `json:"visual_capture,omitempty"`
+	Explore            *ExploreView             `json:"explore,omitempty"`
+	Action             *rendering.ActionResult  `json:"action,omitempty"`
 	acquisitionPage    *pipeline.RawPage
 	acquisitionBudget  *time.Duration
 }
@@ -62,6 +70,7 @@ type Service struct {
 	storeRoot           string
 	webDiscoverBaseURL  string
 	discoveryProviders  store.DiscoveryProviderStateStore
+	explore             *store.ExploreStore
 }
 
 func New(cfg config.Config, client *http.Client) (*Service, error) {
@@ -104,6 +113,7 @@ func NewWithRenderer(cfg config.Config, client *http.Client, storeRoot string, r
 		semantic:            intel.NewSemanticAlignerWithCacheDir(cfg, client, cacheDir),
 		now:                 time.Now,
 		storeRoot:           cleanRoot,
+		explore:             store.NewExploreStore(cleanRoot),
 		webDiscoverBaseURL:  strings.TrimSpace(cfg.Discovery.ProviderChain),
 		discoveryProviders:  store.NewDiscoveryProviderStateStore(cleanRoot),
 	}, nil
@@ -114,8 +124,29 @@ func (s *Service) SetWebDiscoverBaseURL(baseURL string) {
 }
 
 func (s *Service) Read(ctx context.Context, req ReadRequest) (ReadResponse, error) {
+	var session store.ExploreSession
+	continuing := strings.TrimSpace(req.SessionID) != ""
+	if continuing {
+		var err error
+		session, err = s.prepareExploreAction(&req)
+		if err != nil {
+			return ReadResponse{}, err
+		}
+	}
 	response, err := s.read(ctx, req)
-	if err == nil {
+	if err != nil {
+		return response, err
+	}
+	if continuing {
+		if err := s.completeExploreAction(&response, session); err != nil {
+			return response, err
+		}
+	} else if req.Explore {
+		if err := s.startExplore(&response); err != nil {
+			return response, err
+		}
+	}
+	if err == nil && !continuing {
 		err = s.observeReadDecisions(ctx, req, &response)
 	}
 	return response, err
@@ -215,6 +246,7 @@ func (s *Service) read(ctx context.Context, req ReadRequest) (ReadResponse, erro
 		Trace:              trace,
 		Replay:             replay,
 		Visual:             rawPage.Visual,
+		Action:             rawPage.Action,
 	}
 	if err := response.Validate(); err != nil {
 		return ReadResponse{}, err

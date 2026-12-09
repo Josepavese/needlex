@@ -116,6 +116,8 @@ func (r Runner) Run(args []string, stdout, stderr io.Writer) (exitCode int) {
 		return r.runFetch(args[1:], stdout, stderr)
 	case "read":
 		return r.runRead(args[1:], stdout, stderr)
+	case "act":
+		return r.runAct(args[1:], stdout, stderr)
 	case "replay":
 		return r.runReplay(args[1:], stdout, stderr)
 	case "diff":
@@ -182,7 +184,7 @@ func (r Runner) runRead(args []string, stdout, stderr io.Writer) int {
 	var userAgent string
 	var retrievalEffort string
 	var renderMode string
-	var jsonOut, observeAcquisition bool
+	var jsonOut, observeAcquisition, explore bool
 	var jsonMode string
 
 	fs.StringVar(&configPath, "config", "", "path to JSON config file")
@@ -195,6 +197,7 @@ func (r Runner) runRead(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&retrievalEffort, "retrieval-effort", "", "retrieval effort: minimal, light, balanced, standard, or exhaustive")
 	fs.StringVar(&renderMode, "render", "", "JS rendering mode: auto (default; renders and captures application data when the static surface is thin or does not cover the objective), off, or required")
 	visualFlags := registerVisualFlags(fs)
+	fs.BoolVar(&explore, "explore", false, "start a dialog session: return a session id and a map that act can address")
 	fs.BoolVar(&jsonOut, "json", false, "emit JSON output")
 	fs.StringVar(&jsonMode, "json-mode", jsonModeCompact, "json output mode: compact or full")
 
@@ -235,6 +238,7 @@ func (r Runner) runRead(args []string, stdout, stderr io.Writer) int {
 		UserAgent:          userAgent,
 		RenderMode:         renderMode,
 		Visual:             visual,
+		Explore:            explore,
 	}, "cli")
 	if err != nil {
 		return r.reportCLIError(stderr, "read", err, map[string]any{"url": targetURL, "objective": objective})
@@ -255,7 +259,8 @@ func writeRootUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
   needlex crawl <seed-url> [--json] [--json-mode compact|full] [--config path] [--profile name] [--max-pages N] [--max-depth N] [--same-domain] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
   needlex query <seed-url> --goal text [--assertion statement] [--observe-acquisition] [--json] [--json-mode compact|full] [--config path] [--profile name] [--user-agent ua] [--discovery same_site_links|off] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
-  needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort name] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-annotate elements|off] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
+  needlex read <url> [--explore] [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort name] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-annotate elements|off] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
+  needlex act <session-id> (--click REF | --type REF --text TEXT [--enter]) [--json] [--json-mode compact|full] [--config path] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]
   `+downloadUsage+`
   needlex replay <trace-id> [--json]
   needlex diff <trace-a> <trace-b> [--json]
@@ -292,7 +297,7 @@ func writeQueryUsage(w io.Writer) {
 }
 
 func writeReadUsage(w io.Writer) {
-	writeUsage(w, "needlex read <url> [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort minimal|light|balanced|standard|exhaustive] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-annotate elements|off] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]")
+	writeUsage(w, "needlex read <url> [--explore] [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort minimal|light|balanced|standard|exhaustive] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-annotate elements|off] [--visual-tiles=false] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]")
 }
 
 func writeReplayUsage(w io.Writer) {
@@ -355,37 +360,6 @@ func (r Runner) runDiff(args []string, stdout, stderr io.Writer) int {
 
 	renderDiffText(stdout, report)
 	return 0
-}
-
-func renderReadText(w io.Writer, resp coreservice.ReadResponse, artifacts artifactPaths) {
-	compact := compactReadResponse(resp)
-	renderDecisionText(w, compact.Decision)
-	renderAcquisitionText(w, compact.Acquisition)
-	title := strings.TrimSpace(compact.Title)
-	if title == "" {
-		title = "(untitled)"
-	}
-
-	fmt.Fprintf(w, "Kind: %s\n", compact.Kind)
-	fmt.Fprintf(w, "Title: %s\n", title)
-	fmt.Fprintf(w, "URL: %s\n", compact.URL)
-	if compact.Summary != "" {
-		fmt.Fprintf(w, "Summary: %s\n", compact.Summary)
-	}
-	fmt.Fprintf(w, "Uncertainty: %s\n", compact.Uncertainty.Level)
-	fmt.Fprintf(w, "Chunks: %d\n", len(compact.Chunks))
-	renderWebIRSummary(w, resp.WebIR.NodeCount, resp.WebIR.Signals)
-	if compact.Profile != "" {
-		fmt.Fprintf(w, "Profile: %s\n", compact.Profile)
-	}
-	fmt.Fprintf(w, "Latency: %dms\n", compact.CostReport.LatencyMS)
-	fmt.Fprintf(w, "Trace ID: %s\n", compact.TraceID)
-	renderArtifactPaths(w, artifacts)
-	renderVisualText(w, compact.VisualCapture)
-	if pack := tracePackMetadata(resp.Trace); len(pack) > 0 {
-		renderPackMetadata(w, pack, true)
-	}
-	renderChunkTexts(w, resp.ResultPack.Chunks, true)
 }
 
 func tracePackMetadata(trace proof.RunTrace) map[string]string {

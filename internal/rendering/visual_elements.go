@@ -38,17 +38,21 @@ const (
 // VisualElement is one actionable control found in the rendered DOM, in page
 // coordinates. Ref is the short index drawn on the annotated capture.
 type VisualElement struct {
-	Ref      string     `json:"ref"`
-	Key      string     `json:"key,omitempty"`
-	Kind     string     `json:"kind"`
-	Tag      string     `json:"tag"`
-	Type     string     `json:"type,omitempty"`
-	Role     string     `json:"role,omitempty"`
-	Name     string     `json:"name,omitempty"`
-	Href     string     `json:"href,omitempty"`
-	Scripted bool       `json:"scripted,omitempty"`
-	Disabled bool       `json:"disabled,omitempty"`
-	Rect     VisualRect `json:"rect"`
+	Ref         string     `json:"ref"`
+	Key         string     `json:"key,omitempty"`
+	Kind        string     `json:"kind"`
+	Tag         string     `json:"tag"`
+	Type        string     `json:"type,omitempty"`
+	Role        string     `json:"role,omitempty"`
+	Name        string     `json:"name,omitempty"`
+	Label       string     `json:"label,omitempty"`
+	Placeholder string     `json:"placeholder,omitempty"`
+	Required    bool       `json:"required,omitempty"`
+	Filled      bool       `json:"filled,omitempty"`
+	Href        string     `json:"href,omitempty"`
+	Scripted    bool       `json:"scripted,omitempty"`
+	Disabled    bool       `json:"disabled,omitempty"`
+	Rect        VisualRect `json:"rect"`
 }
 
 // VisualLegend is the color contract carried by every surface, so an agent
@@ -84,19 +88,23 @@ type VisualInteractive struct {
 }
 
 type visualCollectorElement struct {
-	Key      string  `json:"key"`
-	Kind     string  `json:"kind"`
-	Tag      string  `json:"tag"`
-	Type     string  `json:"type"`
-	Role     string  `json:"role"`
-	Name     string  `json:"name"`
-	Href     string  `json:"href"`
-	Scripted bool    `json:"scripted"`
-	Disabled bool    `json:"disabled"`
-	X        float64 `json:"x"`
-	Y        float64 `json:"y"`
-	Width    float64 `json:"width"`
-	Height   float64 `json:"height"`
+	Key         string  `json:"key"`
+	Kind        string  `json:"kind"`
+	Tag         string  `json:"tag"`
+	Type        string  `json:"type"`
+	Role        string  `json:"role"`
+	Name        string  `json:"name"`
+	Label       string  `json:"label"`
+	Placeholder string  `json:"placeholder"`
+	Required    bool    `json:"required"`
+	Filled      bool    `json:"filled"`
+	Href        string  `json:"href"`
+	Scripted    bool    `json:"scripted"`
+	Disabled    bool    `json:"disabled"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Width       float64 `json:"width"`
+	Height      float64 `json:"height"`
 }
 
 type visualCollectorResult struct {
@@ -137,7 +145,81 @@ func collectVisualElements(ctx context.Context, cdp *cdpClient, sessionID string
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return visualCollectorResult{}, fmt.Errorf("decode interactive map: %w", err)
 	}
+	markScriptedElements(ctx, cdp, sessionID, result.Elements)
 	return result, nil
+}
+
+// markScriptedElements asks the debugger which non-native controls actually
+// carry a click/pointer listener. The DOM cannot answer that question, so an
+// inline-onclick check alone miscounts controls: a div with
+// addEventListener('click') is scripted even with no attribute, and a role
+// button with no listener is not. The probe is bounded so one read stays cheap.
+func markScriptedElements(ctx context.Context, cdp *cdpClient, sessionID string, elements []visualCollectorElement) {
+	const probeBudget = 60
+	probed := 0
+	for index := range elements {
+		if probed >= probeBudget {
+			return
+		}
+		item := &elements[index]
+		if item.Scripted || !listenerCandidate(*item) {
+			continue
+		}
+		selector, err := json.Marshal(item.Key)
+		if err != nil {
+			continue
+		}
+		raw, err := cdp.command(ctx, sessionID, "Runtime.evaluate", map[string]any{
+			"expression":    fmt.Sprintf("document.querySelector(%s)", selector),
+			"returnByValue": false,
+		})
+		if err != nil {
+			continue
+		}
+		var node struct {
+			Result struct {
+				ObjectID string `json:"objectId"`
+			} `json:"result"`
+		}
+		if json.Unmarshal(raw, &node) != nil || node.Result.ObjectID == "" {
+			continue
+		}
+		probed++
+		listeners, err := cdp.command(ctx, sessionID, "DOMDebugger.getEventListeners", map[string]any{
+			"objectId": node.Result.ObjectID,
+			"depth":    0,
+			"pierce":   true,
+		})
+		if err != nil {
+			continue
+		}
+		var found struct {
+			Listeners []struct {
+				Type string `json:"type"`
+			} `json:"listeners"`
+		}
+		if json.Unmarshal(listeners, &found) != nil {
+			continue
+		}
+		for _, listener := range found.Listeners {
+			switch listener.Type {
+			case "click", "pointerdown", "pointerup", "mousedown", "touchstart", "keydown":
+				item.Scripted = true
+			}
+			if item.Scripted {
+				break
+			}
+		}
+	}
+}
+
+func listenerCandidate(item visualCollectorElement) bool {
+	switch item.Tag {
+	case "a", "area", "button", "input", "select", "textarea", "summary":
+		return false
+	default:
+		return true
+	}
 }
 
 // interactiveLegend is the single source of the color contract.
@@ -182,17 +264,27 @@ func prepareInteractive(result visualCollectorResult, clip *VisualRect, maxEleme
 		if !rect.intersects(window) {
 			continue
 		}
+		kind := normalizeVisualKind(item.Kind)
+		if kind == visualKindLink && (item.Href == "" || strings.HasPrefix(item.Href, "#")) {
+			// Without a real destination the control cannot navigate; say so
+			// instead of promising a link click that only runs script.
+			kind = visualKindJS
+		}
 		kept = append(kept, VisualElement{
-			Key:      visualElementKey(item.Key),
-			Kind:     normalizeVisualKind(item.Kind),
-			Tag:      item.Tag,
-			Type:     item.Type,
-			Role:     item.Role,
-			Name:     strings.TrimSpace(item.Name),
-			Href:     item.Href,
-			Scripted: item.Scripted,
-			Disabled: item.Disabled,
-			Rect:     rect,
+			Key:         visualElementKey(item.Key),
+			Kind:        kind,
+			Tag:         item.Tag,
+			Type:        item.Type,
+			Role:        item.Role,
+			Name:        strings.TrimSpace(item.Name),
+			Label:       strings.TrimSpace(item.Label),
+			Placeholder: strings.TrimSpace(item.Placeholder),
+			Required:    item.Required,
+			Filled:      item.Filled,
+			Href:        item.Href,
+			Scripted:    item.Scripted,
+			Disabled:    item.Disabled,
+			Rect:        rect,
 		})
 	}
 	sort.SliceStable(kept, func(left, right int) bool {

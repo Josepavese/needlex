@@ -27,6 +27,9 @@ type Request struct {
 	// Visual requests a bounded raster of this same render. It is evidence
 	// about the painted page, not an input to text extraction or ranking.
 	Visual VisualRequest
+	// Action acts on one control of the map before the page is snapshotted.
+	// The caller may only address controls the map already declared.
+	Action *ActionRequest
 }
 
 type Page struct {
@@ -43,6 +46,7 @@ type Page struct {
 	NetworkResources []NetworkResource
 	NetworkStats     NetworkStats
 	Visual           *VisualCapture
+	Action           *ActionResult
 }
 
 type NetworkResource struct {
@@ -120,6 +124,12 @@ func (r chromiumRenderer) Render(ctx context.Context, req Request) (page Page, e
 	if req.Session != nil {
 		// The degraded dump-DOM path cannot apply session headers or cookies;
 		// returning an unauthenticated DOM would silently change identity.
+		return Page{}, cdpErr
+	}
+	if req.Action != nil {
+		// An action is a statement about a specific control on the CDP page.
+		// A DOM dump cannot carry it, so a failed action is reported, never
+		// degraded into a page that looks read.
 		return Page{}, cdpErr
 	}
 	fallback, err := r.renderWithDumpDOM(ctx, req)

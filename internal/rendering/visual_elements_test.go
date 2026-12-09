@@ -33,7 +33,7 @@ func testInteractiveResult() visualCollectorResult {
 		ViewportH: 600,
 		Total:     4,
 		Elements: []visualCollectorElement{
-			{Key: "body>a#second", Kind: visualKindLink, Tag: "a", Name: "Second", X: 20, Y: 200, Width: 100, Height: 20},
+			{Key: "body>a#second", Kind: visualKindLink, Tag: "a", Name: "Second", Href: "/second", X: 20, Y: 200, Width: 100, Height: 20},
 			{Key: "body>button#first", Kind: visualKindButton, Tag: "button", Name: "First", X: 20, Y: 40, Width: 80, Height: 24},
 			{Key: "body>div#scripted", Kind: visualKindJS, Tag: "div", Name: "Menu", X: 200, Y: 40, Width: 60, Height: 24, Scripted: true},
 			{Key: "body>input#off", Kind: visualKindInput, Tag: "input", Type: "text", Name: "Email", X: 400, Y: 40, Width: 160, Height: 24, Disabled: true},
@@ -254,5 +254,52 @@ func TestAnnotateVisualPNGIgnoresExportOnlyElements(t *testing.T) {
 	}
 	if decoded.Bounds().Dx() != 80 || bodyHeight != 60 {
 		t.Fatalf("annotation must not resize the page area: %dx%d", decoded.Bounds().Dx(), bodyHeight)
+	}
+}
+
+func TestPrepareInteractiveCarriesInputMetadata(t *testing.T) {
+	result := testInteractiveResult()
+	result.Elements = append(result.Elements, visualCollectorElement{
+		Key: "body>input#search", Kind: visualKindInput, Tag: "input", Type: "search",
+		Name: "Query", Label: "Search the site", Placeholder: "Type here",
+		Required: true, Filled: true, X: 10, Y: 300, Width: 200, Height: 24,
+	})
+	interactive := prepareInteractive(result, nil, 10)
+	var found *VisualElement
+	for index := range interactive.Elements {
+		if interactive.Elements[index].Type == "search" {
+			found = &interactive.Elements[index]
+		}
+	}
+	if found == nil {
+		t.Fatal("search input missing from the map")
+	}
+	if found.Label != "Search the site" || found.Placeholder != "Type here" {
+		t.Fatalf("metadata = %+v", found)
+	}
+	if !found.Required || !found.Filled {
+		t.Fatalf("required/filled = %t/%t", found.Required, found.Filled)
+	}
+}
+
+func TestPrepareInteractiveDowngradesDestinationlessLinks(t *testing.T) {
+	result := visualCollectorResult{
+		ViewportW: 800, ViewportH: 600,
+		Elements: []visualCollectorElement{
+			{Key: "body>div#role-link", Kind: visualKindLink, Tag: "div", Role: "link", Name: "Tab", X: 10, Y: 10, Width: 60, Height: 20},
+			{Key: "body>a#hash", Kind: visualKindLink, Tag: "a", Href: "#", Name: "Jump", X: 10, Y: 40, Width: 60, Height: 20},
+			{Key: "body>a#real", Kind: visualKindLink, Tag: "a", Href: "/docs", Name: "Docs", X: 10, Y: 70, Width: 60, Height: 20},
+		},
+	}
+	interactive := prepareInteractive(result, nil, 10)
+	kinds := map[string]string{}
+	for _, element := range interactive.Elements {
+		kinds[element.Name] = element.Kind
+	}
+	if kinds["Tab"] != visualKindJS || kinds["Jump"] != visualKindJS {
+		t.Fatalf("destinationless links stayed links: %+v", kinds)
+	}
+	if kinds["Docs"] != visualKindLink {
+		t.Fatalf("real link kind = %q", kinds["Docs"])
 	}
 }

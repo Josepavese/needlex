@@ -1,0 +1,221 @@
+package service
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/josepavese/needlex/internal/rendering"
+	"github.com/josepavese/needlex/internal/store"
+)
+
+// ExploreView is the public description of a dialog session. The map itself
+// travels with the capture; this is the handle an agent reuses in the next act.
+type ExploreView struct {
+	ID        string    `json:"id"`
+	URL       string    `json:"url,omitempty"`
+	Refs      int       `json:"refs"`
+	Steps     int       `json:"steps"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+var exploreRefPattern = regexp.MustCompile(`^e([0-9]+)$`)
+
+var exploreKindAliases = map[string]string{
+	"link":         "link",
+	"collegamento": "link",
+	"button":       "button",
+	"bottone":      "button",
+	"pulsante":     "button",
+	"input":        "input",
+	"campo":        "input",
+	"js":           "js",
+	"disabled":     "disabled",
+	"disabilitato": "disabled",
+}
+
+// prepareExploreAction resolves a continuation request against the stored map
+// and rewrites the read so it renders the session page and acts on that one
+// control. The agent never supplies a selector or a page expression.
+func (s *Service) prepareExploreAction(req *ReadRequest) (store.ExploreSession, error) {
+	session, err := s.explore.Load(req.SessionID)
+	if err != nil {
+		return store.ExploreSession{}, err
+	}
+	if req.Explore {
+		return store.ExploreSession{}, errors.New("explore_session_conflict: start a session with explore, continue it with session_id, not both")
+	}
+	if req.Action == nil {
+		return store.ExploreSession{}, errors.New("explore_action_required: a session continuation needs click or type")
+	}
+	if strings.TrimSpace(session.URL) == "" {
+		return store.ExploreSession{}, fmt.Errorf("explore_session_empty: %s has no readable URL", session.ID)
+	}
+	target, err := resolveExploreTarget(session.Elements, req.Action.Ref)
+	if err != nil {
+		return store.ExploreSession{}, err
+	}
+	action := *req.Action
+	action.Ref = target.Ref
+	action.Key = target.Key
+	action.Kind = target.Kind
+	action.Name = target.Name
+	if target.Kind == "disabled" {
+		return store.ExploreSession{}, fmt.Errorf("action_target_disabled: %s is disabled", target.Ref)
+	}
+	req.URL = session.URL
+	req.RenderMode = "required"
+	req.Action = &action
+	return session, nil
+}
+
+// resolveExploreTarget accepts the ref printed on the map (e1) or the same
+// phrase a person would use (bottone 1, button 2, campo 3). Kind phrases select
+// the n-th control of that kind in reading order.
+func resolveExploreTarget(elements []store.ExploreElement, raw string) (store.ExploreElement, error) {
+	value := strings.TrimSpace(raw)
+	value = strings.Trim(value, "[]")
+	normalized := strings.ToLower(value)
+	if match := exploreRefPattern.FindStringSubmatch(normalized); match != nil {
+		index, _ := strconv.Atoi(match[1])
+		for _, element := range elements {
+			if strings.EqualFold(element.Ref, fmt.Sprintf("e%d", index)) {
+				return element, nil
+			}
+		}
+		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: %s is not in the current map", value)
+	}
+	fields := strings.Fields(normalized)
+	if len(fields) != 2 {
+		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: %q is neither a ref (e1) nor a kind and number (button 1)", raw)
+	}
+	kind, ok := exploreKindAliases[fields[0]]
+	if !ok {
+		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: unknown control kind %q", fields[0])
+	}
+	position, err := strconv.Atoi(fields[1])
+	if err != nil || position < 1 {
+		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: %q does not name a positive position", raw)
+	}
+	var matches []store.ExploreElement
+	for _, element := range elements {
+		countedKind := element.Kind
+		if element.Kind == "disabled" {
+			countedKind = "disabled"
+		}
+		if countedKind == kind {
+			matches = append(matches, element)
+		}
+	}
+	if len(matches) == 0 {
+		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: the map has no %s controls", kind)
+	}
+	if position > len(matches) {
+		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: the map has %d %s controls, not %d", len(matches), kind, position)
+	}
+	return matches[position-1], nil
+}
+
+// startExplore persists the map an agent just read, so the next call can act on
+// a ref instead of guessing a selector.
+func (s *Service) startExplore(response *ReadResponse) error {
+	if err := requireExploreVisual(response.Visual); err != nil {
+		return err
+	}
+	session := store.ExploreSession{
+		URL:      explorePageURL(response, ""),
+		Title:    response.Document.Title,
+		Elements: exploreElements(response.Visual),
+	}
+	saved, err := s.explore.Save(session)
+	if err != nil {
+		return err
+	}
+	response.Explore = exploreView(saved)
+	return nil
+}
+
+func (s *Service) completeExploreAction(response *ReadResponse, session store.ExploreSession) error {
+	if response.Visual != nil && response.Visual.Interactive != nil {
+		session.Elements = exploreElements(response.Visual)
+	}
+	if response.Action != nil {
+		session.Steps = append(session.Steps, store.ExploreStep{
+			At:        time.Now().UTC(),
+			Action:    response.Action.Action,
+			Ref:       response.Action.Ref,
+			Kind:      response.Action.Kind,
+			Name:      response.Action.Name,
+			FromURL:   response.Action.BeforeURL,
+			ToURL:     response.Action.AfterURL,
+			Navigated: response.Action.Navigated,
+		})
+	}
+	session.URL = explorePageURL(response, session.URL)
+	session.Title = response.Document.Title
+	saved, err := s.explore.Save(session)
+	if err != nil {
+		return err
+	}
+	response.Explore = exploreView(saved)
+	return nil
+}
+
+func requireExploreVisual(capture *rendering.VisualCapture) error {
+	if capture == nil || strings.TrimSpace(capture.Error) != "" {
+		return errors.New("explore_requires_visual: the capture has no visual evidence to map")
+	}
+	if capture.Interactive == nil {
+		return errors.New("explore_requires_controls: enable visual annotation (visual_annotate=elements) to build a session map")
+	}
+	if len(exploreElements(capture)) == 0 {
+		return errors.New("explore_requires_controls: the capture found no interactive controls")
+	}
+	return nil
+}
+
+func exploreElements(capture *rendering.VisualCapture) []store.ExploreElement {
+	if capture == nil || capture.Interactive == nil {
+		return nil
+	}
+	source := capture.Interactive.Window
+	if len(source) == 0 {
+		source = capture.Interactive.Elements
+	}
+	elements := make([]store.ExploreElement, 0, len(source))
+	for _, element := range source {
+		elements = append(elements, store.ExploreElement{
+			Ref:  element.Ref,
+			Key:  element.Key,
+			Kind: element.Kind,
+			Name: element.Name,
+			Href: element.Href,
+		})
+	}
+	return elements
+}
+
+func explorePageURL(response *ReadResponse, fallback string) string {
+	if value := strings.TrimSpace(response.Document.FinalURL); value != "" {
+		return value
+	}
+	if value := strings.TrimSpace(response.Document.URL); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func exploreView(session store.ExploreSession) *ExploreView {
+	return &ExploreView{
+		ID:        session.ID,
+		URL:       session.URL,
+		Refs:      len(session.Elements),
+		Steps:     len(session.Steps),
+		CreatedAt: session.CreatedAt,
+		UpdatedAt: session.UpdatedAt,
+	}
+}
