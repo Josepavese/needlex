@@ -30,19 +30,67 @@ Semantic prerequisite:
 3. change it with `needlex config set`, not per-tool MCP arguments
 
 Current MCP tool set:
-1. `web_read`
-2. `web_act`
-3. `web_query`
-4. `web_crawl`
-5. `web_proof`
-6. `web_replay`
-7. `web_diff`
-8. `web_prune`
-9. `web_fetch`
-10. `memory`
-11. `analytics`
 
-Authenticated navigation:
+| Tool | Required input | What it does | CLI equivalent |
+| --- | --- | --- | --- |
+| `web_read` | `url` | One URL to compact proof-backed context. `explore: true` starts a dialog and returns `explore.id`; `visual` adds a raster from the same render; PDFs add `document_extraction`; `include_diagnostics: true` opts into bulky detail. | `needlex read` |
+| `web_act` | `session_id`, `action`, `ref` | Exactly one click or type on the current `explore` map, then a fresh read and a new map. `type` also needs `text`; optional `submit: true` presses Enter. | `needlex act` |
+| `web_query` | `goal` | Goal-oriented routing from a verified `seed_url`; `same_site_links` is the normal mode, `off` is exact-page only, and `web_search` is experimental explicit opt-in. | `needlex query` |
+| `web_crawl` | `seed_url` | Bounded link traversal from a seed with `max_pages`, `max_depth`, and `same_domain`. | `needlex crawl` |
+| `web_fetch` | `url` | Original HTTP bytes and linked assets to local paths, with HTTP metadata and SHA-256. It does not render. | `needlex fetch` |
+| `web_proof` | one of `trace_id`, `proof_id`, `chunk_id` | Saved proof records: source span and recorded transformations behind an excerpt. Not a fresh fetch. | `needlex proof` |
+| `web_replay` | `trace_id` | Deterministic replay of a stored trace with stage completion. It audits an existing run; it is not a live retrieval retry. | `needlex replay` |
+| `web_diff` | `trace_a`, `trace_b` | Changed stages between two stored traces, for run-to-run comparison or source drift investigation. | `needlex diff` |
+| `web_prune` | one of `all`, `older_than_hours`, `embedding_cache` | Destructive local maintenance: traces/proofs/fingerprints/genome files or disposable PAL embedding cache. `dry_run` previews embedding-cache deletion. | `needlex prune` |
+| `memory` | `action` | Advanced Discovery Memory dispatcher: `stats`, `search`, `prune`, `export`, `import`, `rebuild_index`. Normal retrieval already uses memory. | `needlex memory` |
+| `analytics` | `action` | Advanced Analytics dispatcher: `stats`, `recent_runs`, `value_report`, `hosts`, `providers`, `failures`, `daily`, `export`. | `needlex analytics` |
+
+### Audit and evidence tools
+
+`web_proof` is the evidence inspector: pass exactly one identifier and it
+returns the saved proof records for that trace, proof, or chunk. Use it when a
+claim needs its source span and transformations audited; it does not fetch the
+page again or repair a missing proof.
+
+`web_replay` is for reproducibility, not recovery. It replays a stored
+`trace_id` and reports which deterministic stages completed; use `web_diff`
+with two trace IDs to see which stages changed between runs. Neither tool
+replaces a failed `web_read`: if the live page or budget failed, read it again
+with the appropriate `render` mode.
+
+### Maintenance tools
+
+`web_prune` is destructive and operator-only. Supply exactly one of `all`,
+`older_than_hours`, or `embedding_cache: true`; `dry_run: true` is valid with
+the embedding-cache form. It can remove traces, proofs, fingerprints, genome
+files or disposable PAL embedding cache files, so inspect the result and never
+call it as part of ordinary research.
+
+`memory` and `analytics` are advanced dispatchers. Use their `action` parameter
+instead of exposing many separate MCP tools. Normal `web_read`, `web_query`,
+and `web_crawl` calls already record analytics and use Discovery Memory; call
+these only for explicit inspection, diagnostics, export/import, or maintenance.
+Their action lists are below.
+
+### Create a session before authenticated calls
+
+MCP has no login tool. Create a navigation session with the CLI, then pass its
+path as `session_path`; this keeps credentials out of tool arguments:
+
+```bash
+needlex session login --profile "$HOME/.local/share/needlex/browser-login" \
+  --url "https://app.example.com/" --session "$HOME/.config/needlex/app.json"
+```
+
+For a plain username/password form, add
+`--credentials-file "$HOME/.config/needlex/login.txt"` and optionally
+`--render-cookie-origin https://api.example.com`. MFA, passkey and captcha are
+explicit failures; fall back to guided login once. The
+[CLI authenticated navigation section](./CLI.md#authenticated-navigation-sessions)
+documents the file, browser, cookie and origin rules.
+
+### Authenticated navigation
+
 1. `web_read`, `web_query`, `web_crawl`, `web_act` and `web_fetch` accept `session_path`, pointing to a navigation-session JSON file.
 2. They also accept inline `headers` (an object scoped to the target origin) and `cookies` (an array scoped to the target host) for short-lived caller credentials. Inline cookies are host-only unless `host_only: false` is set.
 3. `browser_profile` accepts `{"path": "...", "profile": "Default"}` to import cookies from a local Chromium profile; `path` is required. Imported host-only cookies stay host-only. Imported cookies are the baseline identity and explicit `cookies` override matching profile cookies. `render_cookie_origins` is an array of exact origins whose cookies are also seeded into the rendered page for sibling-origin subresources. `render_header_origins` is the parallel opt-in for existing header rules scoped to those exact origins.
@@ -60,9 +108,6 @@ Example arguments:
   "cookies": [{"name": "sid", "value": "cookie-value"}]
 }
 ```
-
-`web_prune` is an operator maintenance tool. For disposable PAL embedding cache
-cleanup, call it with `embedding_cache=true`; use `dry_run=true` before deletion.
 
 `memory` and `analytics` are non-core advanced dispatchers.
 Use their `action` parameter instead of exposing many separate MCP tools.
@@ -272,8 +317,11 @@ new map:
 ## Next
 
 1. [CLI](./CLI.md)
-2. [Benchmarks](./Benchmarks.md)
+2. [Agent skill](../../skills/needlex-web-retrieval/SKILL.md)
+3. [Benchmarks](./Benchmarks.md)
 
 ## Full Reference
 
-1. [Tool Calling](../tool-calling.md)
+1. [README](../../README.md)
+2. [Tool Calling](../tool-calling.md)
+3. [Install](./Install.md)

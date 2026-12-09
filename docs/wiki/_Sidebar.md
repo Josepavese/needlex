@@ -7,6 +7,7 @@
 - [MCP And Tool Calling](./MCP-And-Tool-Calling.md)
 - [Discovery Memory](./Discovery-Memory.md)
 - [Benchmarks](./Benchmarks.md)
+- [Agent skill](../../skills/needlex-web-retrieval/SKILL.md)
 
 ## Deep Reference
 

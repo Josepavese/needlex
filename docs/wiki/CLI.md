@@ -6,6 +6,19 @@ The public command is:
 needlex
 ```
 
+## Documentation map
+
+Use this page for command behavior and flags. The other agent-facing contracts
+are:
+
+1. [MCP tool reference](./MCP-And-Tool-Calling.md) for arguments and return shapes
+2. [Agent skill](../../skills/needlex-web-retrieval/SKILL.md) for operating guidance
+3. [Discovery Memory](./Discovery-Memory.md) for the local semantic substrate
+4. [Agent answer packet](../agent-answer-packet.md) for the packet contract
+5. [Install](./Install.md) for setup, state root and `doctor`
+
+Run `needlex <command> --help` for the exact flags of the installed binary.
+
 ## Core Commands
 
 1. `needlex read <url> --json`
@@ -21,8 +34,8 @@ needlex
 11. `needlex support bundle --out DIR`
 12. `needlex doctor [--json]`
 13. `needlex fetch <url> [--assets]`
-14. `needlex session login --profile DIR --url URL --session PATH [--credentials-file PATH] [--render-cookie-origin ORIGIN]...`
-15. `needlex prune (--all | --older-than-hours N | --embedding-cache)` — also removes visual capture artifacts under `<state>/visual`
+14. `needlex session login --profile DIR --url URL --session PATH [--browser PATH] [--profile-name Default] [--credentials-file PATH] [--render-cookie-origin ORIGIN]...`
+15. `needlex prune (--all | --older-than-hours N | --embedding-cache) [--dry-run]` — also removes visual capture artifacts under `<state>/visual`
 16. `needlex mcp` / `needlex tool-catalog --provider openai|anthropic`
 17. `needlex act <session-id> (--click REF | --type REF --text TEXT [--enter])`
 18. `needlex version`
@@ -280,6 +293,73 @@ Two rendering facts show up in the raster:
 1. `position: fixed` and `sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture
 2. a `--visual-selector` on a `display: contents` landmark such as `<main>` resolves to the union of its painted descendants instead of failing on a zero box; a selector with several matches uses the first one that paints
 
+## Audit and maintenance commands
+
+These commands inspect or maintain local state. They are not part of an
+ordinary read loop; use them only when the task explicitly needs audit,
+reproduction, comparison, or maintenance. Their MCP equivalents are
+`web_proof`, `web_replay`, `web_diff`, `web_prune`, `memory`, and `analytics`.
+
+### Inspect evidence
+
+```bash
+needlex proof trace_123 --json
+needlex proof proof_123 --json
+needlex proof chk_123 --json
+```
+
+`proof` resolves exactly one trace, proof or chunk identifier and prints the
+saved source span and recorded transformations. It does not fetch the live page
+again; a missing proof is an audit failure, not a reason to invent a citation.
+
+```bash
+needlex replay trace_123 --json
+needlex diff trace_a trace_b --json
+```
+
+`replay` runs the stored deterministic stages for one trace and reports which
+completed. `diff` compares two stored traces and reports changed stages. Use
+them to reproduce or explain a result; if live retrieval failed, perform a new
+`read`/`query` with the appropriate `--render` mode instead of treating replay
+as recovery.
+
+### Prune local state
+
+```bash
+needlex prune --older-than-hours 24 --json
+needlex prune --all --json
+needlex prune --embedding-cache --dry-run --json
+```
+
+`prune` removes traces, proofs, fingerprints and genome files selected by the
+retention rule, and also removes visual capture artifacts under
+`<state>/visual`. `--embedding-cache` targets the disposable PAL embedding
+cache instead. Use `--dry-run` with the embedding-cache form to preview before
+deleting. This is destructive: do not run it during ordinary research or to
+make a failing read disappear.
+
+### Discovery Memory and analytics
+
+```bash
+needlex memory stats --json
+needlex memory search "pricing" --json
+needlex memory export --out /tmp/needlex-memory
+needlex memory import --in /tmp/needlex-memory
+needlex memory rebuild-index --json
+needlex analytics stats
+needlex analytics value-report
+needlex analytics recent --limit 10
+needlex analytics failures --limit 20
+needlex analytics export --out /tmp/needlex-analytics
+```
+
+`memory` is the advanced local semantic-memory surface; normal reads and
+queries already use it automatically. `analytics` is the local metrics surface;
+`value-report` is user-facing, `stats` and `recent` are quick diagnostics, and
+`hosts`, `providers`, `failures`, `daily` and `export` are maintainer rollups.
+See [Discovery Memory](./Discovery-Memory.md) for the data model and retention
+rules.
+
 ## Raw downloads
 
 ```bash
@@ -301,7 +381,7 @@ default PAL config is used.
 
 ## Authenticated navigation sessions
 
-`read`, `query`, `crawl` and `fetch` accept a caller-owned navigation session.
+`read`, `query`, `crawl`, `act` and `fetch` accept a caller-owned navigation session.
 Persistent credentials belong in one JSON session file; one-off credentials can
 be passed for the target origin with `--header` and `--cookie`.
 

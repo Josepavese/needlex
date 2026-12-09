@@ -9,6 +9,7 @@ Start here:
 4. [MCP And Tool Calling](./MCP-And-Tool-Calling.md)
 5. [Discovery Memory](./Discovery-Memory.md)
 6. [Benchmarks](./Benchmarks.md)
+7. [Agent skill](../../skills/needlex-web-retrieval/SKILL.md)
 
 Deep reference:
 1. [README](../../README.md)

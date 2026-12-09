@@ -37,15 +37,36 @@ codex mcp add needlex -- needlex mcp
 
 For open-web research, use the host agent’s search tool to find URLs. Give `web_read` each URL you choose to analyze and reuse the same objective across sources you plan to compare. The host agent decides how many URLs to inspect.
 
+The MCP server exposes eleven tools. This is the complete task map; the
+[MCP tool reference](docs/wiki/MCP-And-Tool-Calling.md) gives arguments,
+return shapes and boundaries, and the [CLI reference](docs/wiki/CLI.md) gives
+the matching command detail.
+
 | Task | MCP | CLI |
 | --- | --- | --- |
-| Read one selected URL and extract evidence for an objective | `web_read` | `needlex read` |
-| Find the relevant page within a site from a verified seed URL | `web_query` | `needlex query` |
-| Explore links from a seed within a page and depth budget | `web_crawl` | `needlex crawl` |
-| Inspect the proof record behind an excerpt | `web_proof` | `needlex proof` |
-| Save original HTTP response bytes | `web_fetch` | `needlex fetch` |
+| Read one selected URL and extract evidence | `web_read` | `needlex read` |
+| Act once on a map returned by `web_read` | `web_act` | `needlex act` |
+| Find the relevant page within a site from a verified seed | `web_query` | `needlex query` |
+| Explore bounded links from a seed | `web_crawl` | `needlex crawl` |
+| Save original HTTP bytes or linked assets | `web_fetch` | `needlex fetch` |
+| Inspect a saved proof, trace or chunk | `web_proof` | `needlex proof` |
+| Replay a stored trace deterministically | `web_replay` | `needlex replay` |
+| Compare two stored traces | `web_diff` | `needlex diff` |
+| Prune local artifacts or embedding cache | `web_prune` | `needlex prune` |
+| Inspect or maintain Discovery Memory | `memory` | `needlex memory` |
+| Diagnostics, value report, maintenance | `analytics` | `needlex analytics` |
+| Create an authenticated navigation session | — (CLI setup) | `needlex session login` |
 
-[Tool schemas and examples](docs/wiki/MCP-And-Tool-Calling.md) · [CLI reference](docs/wiki/CLI.md) · [Optional Codex skill](skills/needlex-web-retrieval/SKILL.md) · [Agentic navigation landscape](docs/agentic-web-navigation-landscape.md)
+The [agent skill](skills/needlex-web-retrieval/SKILL.md) is the operating guide
+an AI should read first: it explains when to use each tool, when to stop, and
+which wiki contract or schema to consult for the exact boundary. `needlex
+doctor` reports whether the installed skill matches the running binary.
+
+Operator and setup surfaces outside the research loop are `needlex session
+login`, `config`, `logs`, `support bundle`, `doctor`, `prune`, `memory` and
+`analytics`; the [CLI reference](docs/wiki/CLI.md) documents each one and the
+[agent skill](skills/needlex-web-retrieval/SKILL.md) marks which ones must not
+be called during ordinary retrieval.
 
 ## Read the packet
 
@@ -67,7 +88,28 @@ needlex fetch https://example.com/ --assets --out-dir ./page-source
 
 Both interfaces return a versioned receipt (`schema: needlex.fetch.receipt.v1`) with file paths, HTTP metadata and `sha256` for every saved file. [Raw download reference](docs/wiki/CLI.md#raw-downloads) · [Receipt schema](schemas/needlex-fetch-receipt.v1.json)
 
-For authenticated pages and private APIs, point `--session` or `NEEDLEX_SESSION` at a navigation-session file, or pass `--header`/`--cookie` for the target origin. `needlex session login --credentials-file PATH` performs a plain username/password login in headless Chromium, with the username and password on two lines of a private file and no password on the command line; add repeatable `--render-cookie-origin ORIGIN` to establish sibling cookies such as an authenticated API in the same session. MFA, passkey and captcha stay interactive and are reported as explicit failures. Bearer/API-key headers, cookies and URL `user:password@` credentials are scoped to their authorized origin or domain and are removed on cross-origin redirects. If the page calls one exact sibling origin during load, add `--render-cookie-origin https://api.example.com` and/or `--render-header-origin https://api.example.com` (or `render_cookie_origins` / `render_header_origins` in the session file) to reuse that origin's cookies or existing header rules. These are separate per-origin opt-ins for rendered reads (`read`, `query`, `crawl`, `act`), not for HTTP-only `fetch`; inline `--header` remains target-only, so a sibling header must be defined in the session file. A custom proxy and TLS client settings apply to the whole acquisition operation, not only to the target origin. [Navigation sessions](docs/wiki/CLI.md#authenticated-navigation-sessions)
+For authenticated pages and private APIs, point `--session` or `NEEDLEX_SESSION` at a navigation-session file, or pass `--header`/`--cookie` for the target origin. `needlex session login --credentials-file PATH` performs a plain username/password login in headless Chromium, with the username and password on two lines of a private file and no password on the command line; add repeatable `--render-cookie-origin ORIGIN` to establish sibling cookies such as an authenticated API in the same session. MFA, passkey and captcha are deliberately not automated; the automated path reports them as explicit failures, so rerun guided login without `--credentials-file` for those challenges. Bearer/API-key headers, cookies and URL `user:password@` credentials are scoped to their authorized origin or domain and are removed on cross-origin redirects. If the page calls one exact sibling origin during load, add `--render-cookie-origin https://api.example.com` and/or `--render-header-origin https://api.example.com` (or `render_cookie_origins` / `render_header_origins` in the session file) to reuse that origin's cookies or existing header rules. These are separate per-origin opt-ins for rendered reads (`read`, `query`, `crawl`, `act`), not for HTTP-only `fetch`; inline `--header` remains target-only, so a sibling header must be defined in the session file. A custom proxy and TLS client settings apply to the whole acquisition operation, not only to the target origin. [Navigation sessions](docs/wiki/CLI.md#authenticated-navigation-sessions)
+
+For a plain username/password provider, create the session once with a private
+two-line credentials file, then reuse the session:
+
+```bash
+chmod 600 "$HOME/.config/needlex/login.txt"
+printf '%s\n%s\n' "$LOGIN_USER" "$LOGIN_PASSWORD" > "$HOME/.config/needlex/login.txt"
+
+needlex session login \
+  --profile "$HOME/.local/share/needlex/browser-login" \
+  --url "https://app.example.com/" \
+  --session "$HOME/.config/needlex/app.json" \
+  --credentials-file "$HOME/.config/needlex/login.txt" \
+  --render-cookie-origin "https://api.example.com"
+
+needlex read "https://app.example.com/dashboard" \
+  --session "$HOME/.config/needlex/app.json" --render required --json
+```
+
+Guided login is the fallback for MFA, passkey, captcha or a non-standard form;
+the automated path deliberately refuses those challenges instead of guessing.
 
 ## Shared and restricted environments
 

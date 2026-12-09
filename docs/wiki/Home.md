@@ -10,6 +10,7 @@ Start here if you want:
 3. the install path
 4. MCP and tool-calling entrypoints
 5. the benchmark story
+6. the installed agent skill and its reference map
 
 ## Start
 
@@ -18,6 +19,17 @@ Start here if you want:
 3. [MCP And Tool Calling](./MCP-And-Tool-Calling.md)
 4. [Discovery Memory](./Discovery-Memory.md)
 5. [Benchmarks](./Benchmarks.md)
+6. [Agent skill](../../skills/needlex-web-retrieval/SKILL.md)
+
+## For an AI Agent
+
+1. Read the [agent skill](../../skills/needlex-web-retrieval/SKILL.md) first: it
+   maps every MCP and CLI operation, says when to stop and links the exact
+   contract.
+2. Use the [MCP tool reference](./MCP-And-Tool-Calling.md) for arguments,
+   return shapes and the complete eleven-tool index.
+3. Run `needlex doctor` to check that the installed skill version matches the
+   running binary; a stale skill is reported with a refresh command.
 
 ## What Needle-X Is
 
