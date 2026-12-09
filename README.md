@@ -67,7 +67,7 @@ needlex fetch https://example.com/ --assets --out-dir ./page-source
 
 Both interfaces return a versioned receipt (`schema: needlex.fetch.receipt.v1`) with file paths, HTTP metadata and `sha256` for every saved file. [Raw download reference](docs/wiki/CLI.md#raw-downloads) · [Receipt schema](schemas/needlex-fetch-receipt.v1.json)
 
-For authenticated pages and private APIs, point `--session` or `NEEDLEX_SESSION` at a navigation-session file, or pass `--header`/`--cookie` for the target origin. Bearer/API-key headers, cookies and URL `user:password@` credentials are scoped to their authorized origin or domain and are removed on cross-origin redirects. A custom proxy and TLS client settings apply to the whole acquisition operation, not only to the target origin. [Navigation sessions](docs/wiki/CLI.md#authenticated-navigation-sessions)
+For authenticated pages and private APIs, point `--session` or `NEEDLEX_SESSION` at a navigation-session file, or pass `--header`/`--cookie` for the target origin. Bearer/API-key headers, cookies and URL `user:password@` credentials are scoped to their authorized origin or domain and are removed on cross-origin redirects. If the page calls one exact sibling origin during load, add `--render-cookie-origin https://api.example.com` (or `render_cookie_origins` in the session file) to seed that origin's cookies too; it is an explicit per-origin opt-in. A custom proxy and TLS client settings apply to the whole acquisition operation, not only to the target origin. [Navigation sessions](docs/wiki/CLI.md#authenticated-navigation-sessions)
 
 ## Shared and restricted environments
 

@@ -124,6 +124,85 @@ func TestBrowserCookiesStayOnTargetOrigin(t *testing.T) {
 	}
 }
 
+func TestBrowserCookiesCanSeedExplicitRenderOrigins(t *testing.T) {
+	session, err := NewSession(SessionConfig{
+		Cookies: []SessionCookie{
+			{Name: "target", Value: "yes", Domain: "a.example.com", HostOnly: true, Path: "/"},
+			{Name: "hub", Value: "ok", Domain: "hub.example.com", HostOnly: true, Secure: true, Path: "/"},
+			{Name: "other", Value: "no", Domain: "b.example.com", HostOnly: true, Path: "/"},
+		},
+		RenderCookieOrigins: []string{"https://hub.example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := session.BrowserCookies("https://a.example.com/")
+	names := make(map[string]map[string]any, len(cookies))
+	for _, cookie := range cookies {
+		names[cookie["name"].(string)] = cookie
+	}
+	if len(names) != 2 || names["target"] == nil || names["hub"] == nil || names["other"] != nil {
+		t.Fatalf("browser cookies=%v", names)
+	}
+	if raw, _ := names["hub"]["url"].(string); !strings.HasPrefix(raw, "https://hub.example.com/") {
+		t.Fatalf("render cookie url=%v", names["hub"]["url"])
+	}
+}
+
+func TestBrowserCookiesRenderOriginsKeepHostOnlyScope(t *testing.T) {
+	if _, err := NewSession(SessionConfig{
+		Cookies:             []SessionCookie{{Name: "hub", Value: "ok", Domain: "hub.example.com", HostOnly: true, Path: "/"}},
+		RenderCookieOrigins: []string{"https://x.hub.example.com"},
+	}); err == nil || !strings.Contains(err.Error(), "has no scoped session cookie") {
+		t.Fatalf("host-only render origin error=%v", err)
+	}
+	session, err := NewSession(SessionConfig{
+		Cookies:             []SessionCookie{{Name: "hub", Value: "ok", Domain: ".example.com", HostOnly: false, Path: "/"}},
+		RenderCookieOrigins: []string{"https://x.hub.example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies := session.BrowserCookies("https://a.example.com/")
+	if len(cookies) != 1 || cookies[0]["name"] != "hub" || cookies[0]["domain"] != ".example.com" {
+		t.Fatalf("browser cookies=%v", cookies)
+	}
+}
+
+func TestRenderCookieOriginsRefuseUnscopedOrBroadValues(t *testing.T) {
+	cases := []struct {
+		name    string
+		origins []string
+		want    string
+	}{
+		{"relative", []string{"hub.example.com"}, "only scheme"},
+		{"wildcard", []string{"https://*.example.com"}, "exact host"},
+		{"path", []string{"https://hub.example.com/private"}, "only scheme"},
+		{"userinfo", []string{"https://user@hub.example.com"}, "only scheme"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := NewSession(SessionConfig{
+				Cookies:             []SessionCookie{{Name: "target", Value: "yes", Domain: "a.example.com", HostOnly: true, Path: "/"}},
+				RenderCookieOrigins: test.origins,
+			})
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("NewSession(%v) error=%v, want %q", test.origins, err, test.want)
+			}
+		})
+	}
+}
+
+func TestRenderCookieOriginsRequireAScopedCookie(t *testing.T) {
+	_, err := NewSession(SessionConfig{
+		Cookies:             []SessionCookie{{Name: "target", Value: "yes", Domain: "a.example.com", HostOnly: true, Path: "/"}},
+		RenderCookieOrigins: []string{"https://hub.example.com"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "has no scoped session cookie") {
+		t.Fatalf("missing cookie error=%v", err)
+	}
+}
+
 func TestSessionRejectsPublicSuffixCookie(t *testing.T) {
 	if _, err := NewSession(SessionConfig{Cookies: []SessionCookie{{
 		Name: "sid", Value: "secret", Domain: "com", Path: "/",

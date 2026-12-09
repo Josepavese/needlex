@@ -18,6 +18,7 @@ type sessionFlags struct {
 	path               string
 	headers            headerValues
 	cookies            cookieValues
+	renderOrigins      headerValues
 	proxy              string
 	insecure           bool
 	browserProfile     string
@@ -44,6 +45,7 @@ func (s *sessionFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&s.path, "session", "", "path to a navigation-session JSON file (default: NEEDLEX_SESSION)")
 	fs.Var(&s.headers, "header", "request header NAME: VALUE for the target origin; repeat for multiple headers")
 	fs.Var(&s.cookies, "cookie", "cookie NAME=VALUE for the target host; repeat for multiple cookies")
+	fs.Var(&s.renderOrigins, "render-cookie-origin", "seed cookies scoped to this exact origin in rendered pages, for sibling-origin subresources; repeat for multiple origins")
 	fs.StringVar(&s.proxy, "proxy", "", "HTTP(S) or SOCKS5 proxy URL; requires network.policy=any")
 	fs.BoolVar(&s.insecure, "insecure", false, "disable TLS certificate verification for this session (explicit opt-in)")
 	fs.StringVar(&s.browserProfile, "browser-profile", "", "import cookies from a Chromium user-data or profile directory")
@@ -97,15 +99,15 @@ func (s *sessionFlags) load(cfg config.Config, targetURL string) (*platform.Sess
 
 func (s *sessionFlags) applyTarget(sessionConfig *platform.SessionConfig, targetURL string) error {
 	if strings.TrimSpace(targetURL) == "" {
-		if len(s.headers) > 0 || len(s.cookies) > 0 {
-			return errors.New("--header and --cookie require a target URL origin")
+		if len(s.headers) > 0 || len(s.cookies) > 0 || len(s.renderOrigins) > 0 {
+			return errors.New("--header, --cookie and --render-cookie-origin require a target URL origin")
 		}
 		return nil
 	}
 	parsedTarget, err := url.Parse(strings.TrimSpace(targetURL))
 	if err != nil || parsedTarget.Hostname() == "" || (parsedTarget.Scheme != "http" && parsedTarget.Scheme != "https") {
-		if len(s.headers) > 0 || len(s.cookies) > 0 {
-			return errors.New("--header and --cookie require an absolute HTTP(S) target URL")
+		if len(s.headers) > 0 || len(s.cookies) > 0 || len(s.renderOrigins) > 0 {
+			return errors.New("--header, --cookie and --render-cookie-origin require an absolute HTTP(S) target URL")
 		}
 		return nil
 	}
@@ -140,6 +142,7 @@ func (s *sessionFlags) applyTarget(sessionConfig *platform.SessionConfig, target
 			Path: "/", Secure: parsed.Scheme == "https",
 		})
 	}
+	sessionConfig.RenderCookieOrigins = append(sessionConfig.RenderCookieOrigins, s.renderOrigins...)
 	return nil
 }
 
@@ -191,7 +194,7 @@ func sessionFromMCPArgs(args map[string]any, cfg config.Config, targetURL string
 }
 
 func sessionConfigured(cfg platform.SessionConfig) bool {
-	return len(cfg.Headers) > 0 || len(cfg.Cookies) > 0 || cfg.BrowserProfile != nil ||
+	return len(cfg.Headers) > 0 || len(cfg.Cookies) > 0 || len(cfg.RenderCookieOrigins) > 0 || cfg.BrowserProfile != nil ||
 		cfg.ProxyURL != "" || cfg.TLS.InsecureSkipVerify || cfg.TLS.CAFile != "" || cfg.TLS.ClientCertFile != ""
 }
 
@@ -245,6 +248,14 @@ func applyMCPTargetSession(sessionConfig *platform.SessionConfig, args map[strin
 			sessionConfig.Cookies = append(sessionConfig.Cookies, cookie)
 		}
 	}
+	origins, err := stringListArg(args, "render_cookie_origins")
+	if err != nil {
+		return err
+	}
+	if len(origins) > 0 && strings.TrimSpace(targetURL) == "" {
+		return errors.New("render_cookie_origins requires a target URL origin")
+	}
+	sessionConfig.RenderCookieOrigins = append(sessionConfig.RenderCookieOrigins, origins...)
 	return nil
 }
 
@@ -333,6 +344,10 @@ func sessionToolSchema() map[string]any {
 				"profile": map[string]any{"type": "string", "description": "Profile inside a user-data directory; defaults to Default."},
 			},
 			"description": "Import cookies from a local Chromium browser profile. The profile is read server-side.",
+		},
+		"render_cookie_origins": map[string]any{
+			"type": "array", "items": map[string]any{"type": "string"},
+			"description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
 		},
 		"proxy":        map[string]any{"type": "string", "description": "Optional HTTP(S) or SOCKS5 proxy; requires network.policy=any."},
 		"insecure_tls": map[string]any{"type": "boolean", "description": "Explicitly disable TLS certificate verification for this operation."},

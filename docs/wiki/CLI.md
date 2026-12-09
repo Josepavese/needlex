@@ -344,6 +344,7 @@ Example session file:
     "path": "/home/me/.config/google-chrome",
     "profile": "Default"
   },
+  "render_cookie_origins": ["https://api.example.com"],
   "proxy": "http://127.0.0.1:8080",
   "tls": {
     "ca_file": "/etc/needlex/private-ca.pem",
@@ -378,8 +379,13 @@ Example session file:
   sent to subdomains. A profile with no readable cookies is rejected when no
   explicit cookie or header credential is present, instead of producing a
   session that silently cannot authenticate. Rendered pages seed only the
-  cookies scoped to the target URL; cookies for unrelated subresources or
-  cross-origin redirect targets are not injected.
+  cookies scoped to the target URL by default; cookies for unrelated
+  subresources or cross-origin redirect targets are not injected. When a page
+  calls one exact sibling origin during load, name it in
+  `render_cookie_origins` (repeatable CLI flag `--render-cookie-origin`) to
+  seed that origin's cookies too. Each origin must already have a matching
+  cookie in the session; wildcards, paths and credentials are rejected. This
+  is an explicit opt-in, not a global cookie export.
 - `--proxy`/session `proxy` requires `network.policy=any`; under the public
   policy the proxy cannot be inspected and the command rejects the combination.
   The browser uses the proxy for autonomous traffic when it launches its

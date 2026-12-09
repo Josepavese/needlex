@@ -18,6 +18,7 @@ func TestLoadSessionResolvesEnvAndFileReferences(t *testing.T) {
 	content := `{
   "headers": [{"origin": "https://api.example.com", "name": "Authorization", "value": "env:NEEDLEX_TEST_TOKEN"}],
   "cookies": [{"name": "sid", "value": "file:cookie.txt", "domain": ".example.com", "secure": true}],
+  "render_cookie_origins": ["https://hub.example.com"],
   "proxy": "http://127.0.0.1:3128"
 }`
 	if err := os.WriteFile(sessionPath, []byte(content), 0o600); err != nil {
@@ -35,6 +36,9 @@ func TestLoadSessionResolvesEnvAndFileReferences(t *testing.T) {
 	}
 	if loaded.ProxyURL != "http://127.0.0.1:3128" {
 		t.Fatalf("proxy=%q", loaded.ProxyURL)
+	}
+	if len(loaded.RenderCookieOrigins) != 1 || loaded.RenderCookieOrigins[0] != "https://hub.example.com" {
+		t.Fatalf("render cookie origins=%v", loaded.RenderCookieOrigins)
 	}
 }
 

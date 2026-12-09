@@ -116,6 +116,13 @@
               ],
               "type": "string"
             },
+            "render_cookie_origins": {
+              "description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "retrieval_effort": {
               "default": "standard",
               "description": "Optional retrieval effort for semantic extraction and internal escalation. This is not a result count, page count, crawl depth, or candidate limit. Omit it for standard behavior.",
@@ -310,6 +317,13 @@
               ],
               "type": "string"
             },
+            "render_cookie_origins": {
+              "description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "retrieval_effort": {
               "default": "standard",
               "description": "Optional retrieval effort for semantic extraction and internal escalation. This is not a result count, page count, crawl depth, or candidate limit. Omit it for standard behavior.",
@@ -501,6 +515,13 @@
               ],
               "type": "string"
             },
+            "render_cookie_origins": {
+              "description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "retrieval_effort": {
               "default": "standard",
               "description": "Optional retrieval effort for semantic extraction and internal escalation. This is not a result count, page count, crawl depth, or candidate limit. Omit it for standard behavior.",
@@ -683,6 +704,13 @@
               "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3",
               "type": "string"
             },
+            "render_cookie_origins": {
+              "description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "session_id": {
               "description": "explore.id returned by web_read with explore=true",
               "type": "string"
@@ -819,6 +847,13 @@
             "proxy": {
               "description": "Optional HTTP(S) or SOCKS5 proxy; requires network.policy=any.",
               "type": "string"
+            },
+            "render_cookie_origins": {
+              "description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
             "session_path": {
               "description": "Optional path to a navigation-session JSON file. Values may use env:NAME or file:PATH references; otherwise set NEEDLEX_SESSION.",

@@ -34,20 +34,26 @@ type SessionConfig struct {
 	Headers        []SessionHeader
 	Cookies        []SessionCookie
 	BrowserProfile *BrowserProfileConfig
-	ProxyURL       string
-	TLS            SessionTLS
+	// RenderCookieOrigins opts a rendered page into receiving cookies scoped to
+	// these exact origins. By default the browser seeds only the target origin,
+	// so a page that calls a sibling origin cannot reuse the caller's session.
+	// Each origin must already have a matching cookie in the session.
+	RenderCookieOrigins []string
+	ProxyURL            string
+	TLS                 SessionTLS
 }
 
 // Session is the caller-owned navigation identity for one operation. It carries
 // request credentials and transport settings without exposing them through
 // formatting or serialization. A Session is safe for concurrent HTTP requests.
 type Session struct {
-	rules   []sessionHeaderRule
-	cookies []SessionCookie
-	jar     http.CookieJar
-	proxy   *url.URL
-	tls     *tls.Config
-	managed map[string]struct{}
+	rules         []sessionHeaderRule
+	cookies       []SessionCookie
+	renderOrigins []*url.URL
+	jar           http.CookieJar
+	proxy         *url.URL
+	tls           *tls.Config
+	managed       map[string]struct{}
 }
 
 type sessionHeaderRule struct {
@@ -59,6 +65,13 @@ type sessionHeaderRule struct {
 // NewSession validates and materializes a navigation session. Hidden secrets
 // are already resolved by the config owner; values are never logged here.
 func NewSession(cfg SessionConfig) (*Session, error) {
+	return newSession(cfg, true)
+}
+
+// newSession separates shape validation from the render-origin cookie check:
+// ValidateSessionConfig must accept a browser-profile session before its
+// cookies are imported, while a live session must not declare a useless origin.
+func newSession(cfg SessionConfig, requireRenderCookies bool) (*Session, error) {
 	if cfg.BrowserProfile != nil {
 		imported, err := ImportBrowserCookies(*cfg.BrowserProfile)
 		if err != nil {
@@ -82,7 +95,11 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		}
 		cfg.Cookies = append(baseline, cfg.Cookies...)
 	}
-	session := &Session{managed: map[string]struct{}{}}
+	origins, err := renderCookieOrigins(cfg.RenderCookieOrigins)
+	if err != nil {
+		return nil, err
+	}
+	session := &Session{managed: map[string]struct{}{}, renderOrigins: origins}
 	for _, header := range cfg.Headers {
 		origin, err := canonicalOrigin(header.Origin)
 		if err != nil {
@@ -129,6 +146,13 @@ func NewSession(cfg SessionConfig) (*Session, error) {
 		session.cookies = append(session.cookies, cookie)
 	}
 	session.jar = jar
+	if requireRenderCookies {
+		for _, origin := range session.renderOrigins {
+			if !session.hasCookieForHost(origin.Hostname()) {
+				return nil, fmt.Errorf("render cookie origin %s has no scoped session cookie", origin.String())
+			}
+		}
+	}
 	if strings.TrimSpace(cfg.ProxyURL) != "" {
 		proxy, err := url.Parse(strings.TrimSpace(cfg.ProxyURL))
 		if err != nil || proxy.Host == "" || (proxy.Scheme != "http" && proxy.Scheme != "https" && proxy.Scheme != "socks5") {
@@ -166,7 +190,7 @@ func ValidateSessionConfig(cfg SessionConfig) error {
 		}
 		cfg.BrowserProfile = nil
 	}
-	_, err := NewSession(cfg)
+	_, err := newSession(cfg, false)
 	return err
 }
 

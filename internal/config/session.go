@@ -18,11 +18,12 @@ import (
 const SessionFileEnv = "NEEDLEX_SESSION"
 
 type sessionFile struct {
-	Headers        []sessionHeader        `json:"headers,omitempty"`
-	Cookies        []sessionCookie        `json:"cookies,omitempty"`
-	BrowserProfile *sessionBrowserProfile `json:"browser_profile,omitempty"`
-	Proxy          string                 `json:"proxy,omitempty"`
-	TLS            sessionTLS             `json:"tls,omitempty"`
+	Headers             []sessionHeader        `json:"headers,omitempty"`
+	Cookies             []sessionCookie        `json:"cookies,omitempty"`
+	BrowserProfile      *sessionBrowserProfile `json:"browser_profile,omitempty"`
+	RenderCookieOrigins []string               `json:"render_cookie_origins,omitempty"`
+	Proxy               string                 `json:"proxy,omitempty"`
+	TLS                 sessionTLS             `json:"tls,omitempty"`
 }
 
 type sessionBrowserProfile struct {
@@ -93,7 +94,7 @@ func LoadSession(path string) (platform.SessionConfig, error) {
 		}
 		return filepath.Join(baseDir, value)
 	}
-	out := platform.SessionConfig{ProxyURL: raw.Proxy, TLS: platform.SessionTLS{
+	out := platform.SessionConfig{RenderCookieOrigins: raw.RenderCookieOrigins, ProxyURL: raw.Proxy, TLS: platform.SessionTLS{
 		CAFile: resolvePath(raw.TLS.CAFile), ClientCertFile: resolvePath(raw.TLS.ClientCertFile),
 		ClientKeyFile: resolvePath(raw.TLS.ClientKeyFile), InsecureSkipVerify: raw.TLS.InsecureSkipVerify,
 	}}
