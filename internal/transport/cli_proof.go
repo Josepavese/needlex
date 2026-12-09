@@ -17,9 +17,14 @@ type proofLookupResult struct {
 
 func writeProofUsage(w io.Writer) {
 	writeUsage(w, "needlex proof <trace-id|proof-id|chunk-id> [--json]")
+	writeUsageNote(w, "Read a saved proof and its recorded source span. This is an audit path; it does not fetch the live page or create evidence that was not recorded.")
 }
 
 func (r Runner) runProof(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		writeProofUsage(stdout)
+		return 0
+	}
 	fs := flag.NewFlagSet("proof", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var jsonOut bool

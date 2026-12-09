@@ -47,7 +47,8 @@ Current MCP tool set:
 
 ### Audit and evidence tools
 
-`web_proof` is the evidence inspector: pass exactly one identifier and it
+`web_proof` is the evidence inspector: pass exactly one identifier (the MCP
+handler rejects zero or multiple identifiers) and it
 returns the saved proof records for that trace, proof, or chunk. Use it when a
 claim needs its source span and transformations audited; it does not fetch the
 page again or repair a missing proof.

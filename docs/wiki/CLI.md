@@ -299,6 +299,7 @@ These commands inspect or maintain local state. They are not part of an
 ordinary read loop; use them only when the task explicitly needs audit,
 reproduction, comparison, or maintenance. Their MCP equivalents are
 `web_proof`, `web_replay`, `web_diff`, `web_prune`, `memory`, and `analytics`.
+Each command's `--help` states whether it is audit-only or destructive.
 
 ### Inspect evidence
 

@@ -34,6 +34,9 @@ Needle-X currently exposes these MCP tools:
 The core retrieval surface is the `web_*` group.
 `web_act` is the dialog step: it acts on a control from the map returned by
 `web_read` with `explore: true` and returns a fresh read plus a new map.
+`web_proof` accepts exactly one of `trace_id`, `proof_id`, or `chunk_id`; the
+MCP handler rejects zero or multiple identifiers instead of choosing silently.
+`web_replay` and `web_diff` are audit tools, not a live retrieval retry.
 `memory` and `analytics` are advanced dispatch tools with an explicit `action` parameter.
 They keep non-core observability and maintenance operations out of the primary retrieval tool list.
 

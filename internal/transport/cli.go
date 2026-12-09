@@ -303,13 +303,19 @@ func writeReadUsage(w io.Writer) {
 
 func writeReplayUsage(w io.Writer) {
 	writeUsage(w, "needlex replay <trace-id> [--json]")
+	writeUsageNote(w, "Replay the deterministic stages recorded in a stored trace. This is an audit path; it does not fetch the live page or replace a failed read.")
 }
 
 func writeDiffUsage(w io.Writer) {
 	writeUsage(w, "needlex diff <trace-a> <trace-b> [--json]")
+	writeUsageNote(w, "Compare the recorded stages of two stored traces. This is an audit path; it does not rerun retrieval or prove that the live source changed.")
 }
 
 func (r Runner) runReplay(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		writeReplayUsage(stdout)
+		return 0
+	}
 	fs := flag.NewFlagSet("replay", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var jsonOut bool
@@ -337,6 +343,10 @@ func (r Runner) runReplay(args []string, stdout, stderr io.Writer) int {
 }
 
 func (r Runner) runDiff(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		writeDiffUsage(stdout)
+		return 0
+	}
 	fs := flag.NewFlagSet("diff", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var jsonOut bool
@@ -426,6 +436,11 @@ func writeUsage(w io.Writer, lines ...string) {
 	for _, line := range lines {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
+}
+
+func writeUsageNote(w io.Writer, note string) {
+	fmt.Fprintln(w, "Note:")
+	fmt.Fprintf(w, "  %s\n", note)
 }
 
 func (r Runner) loadConfigOrExit(path string, stderr io.Writer) (config.Config, bool) {

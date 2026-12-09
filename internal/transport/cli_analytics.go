@@ -45,6 +45,7 @@ type analyticsExportResult struct {
 
 func writeAnalyticsUsage(w io.Writer) {
 	writeUsage(w, "needlex analytics <stats|recent|value-report|hosts|providers|failures|daily|export> [args]")
+	writeUsageNote(w, "Inspect local run analytics and value reporting. Reads and queries already record this data; use these commands for diagnostics, reporting or maintenance.")
 }
 
 const (

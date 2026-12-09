@@ -71,6 +71,7 @@ type compactMemoryCandidate struct {
 
 func writeMemoryUsage(w io.Writer) {
 	writeUsage(w, "needlex memory <stats|search|prune|export|import|rebuild-index> [args]", "subcommands: stats, search, prune, export, import, rebuild-index", "maintenance: rebuild-index accepts --force-embeddings")
+	writeUsageNote(w, "Inspect or maintain local Discovery Memory. Normal reads, queries and crawls already use it automatically; do not treat this command as web search.")
 }
 
 type memoryCLIOptions struct {

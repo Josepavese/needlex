@@ -15,9 +15,14 @@ import (
 func writePruneUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  needlex prune (--all | --older-than-hours N | --embedding-cache) [--dry-run] [--json]")
+	writeUsageNote(w, "Destructive operator maintenance. --all or --older-than-hours removes saved traces, proofs, fingerprints, genome files and visual artifacts; --embedding-cache targets only the disposable PAL cache, and --dry-run previews that cache without deleting it.")
 }
 
 func (r Runner) runPrune(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		writePruneUsage(stdout)
+		return 0
+	}
 	fs := flag.NewFlagSet("prune", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 

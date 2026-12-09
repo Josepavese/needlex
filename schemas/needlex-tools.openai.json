@@ -896,7 +896,7 @@
       "type": "function",
       "function": {
         "name": "web_replay",
-        "description": "Replay a stored trace and report deterministic stage completion.",
+        "description": "Audit a stored trace by replaying its saved deterministic stages. Report which stages complete and whether the recorded run is deterministic. Use it to reproduce or diagnose an audited run; it does not fetch live content or repair a failed read.",
         "parameters": {
           "additionalProperties": false,
           "examples": [
@@ -906,6 +906,7 @@
           ],
           "properties": {
             "trace_id": {
+              "description": "Stored trace identifier returned by a successful read, query, or crawl.",
               "type": "string"
             }
           },
@@ -920,7 +921,7 @@
       "type": "function",
       "function": {
         "name": "web_diff",
-        "description": "Compare two stored traces and report changed stages.",
+        "description": "Audit two stored traces by comparing their recorded stages. Report which stages changed. Use it when two runs disagree or a source appears to have changed between runs; it does not rerun retrieval or prove that the live source changed.",
         "parameters": {
           "additionalProperties": false,
           "examples": [
@@ -931,9 +932,11 @@
           ],
           "properties": {
             "trace_a": {
+              "description": "First stored trace identifier.",
               "type": "string"
             },
             "trace_b": {
+              "description": "Second stored trace identifier, compared against trace_a.",
               "type": "string"
             }
           },
@@ -949,9 +952,26 @@
       "type": "function",
       "function": {
         "name": "web_proof",
-        "description": "Load proof records by trace id, proof id, or chunk id.",
+        "description": "Load saved proof records by exactly one of trace_id, proof_id, or chunk_id. Return the source span and recorded transformations behind an excerpt. Use it to verify a citation; it does not fetch the live page or create evidence that was not recorded.",
         "parameters": {
           "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "trace_id"
+              ]
+            },
+            {
+              "required": [
+                "proof_id"
+              ]
+            },
+            {
+              "required": [
+                "chunk_id"
+              ]
+            }
+          ],
           "examples": [
             {
               "chunk_id": "chk_123"
@@ -962,12 +982,15 @@
           ],
           "properties": {
             "chunk_id": {
+              "description": "Stored chunk identifier; use exactly one of trace_id, proof_id, or chunk_id.",
               "type": "string"
             },
             "proof_id": {
+              "description": "Stored proof identifier; use exactly one of trace_id, proof_id, or chunk_id.",
               "type": "string"
             },
             "trace_id": {
+              "description": "Stored trace identifier; use exactly one of trace_id, proof_id, or chunk_id.",
               "type": "string"
             }
           },
@@ -979,7 +1002,7 @@
       "type": "function",
       "function": {
         "name": "web_prune",
-        "description": "Operator maintenance. Prune local traces/proofs/fingerprints/genome files, or set embedding_cache=true to dry-run/remove disposable PAL embedding cache files.",
+        "description": "Operator-only destructive maintenance. Remove local traces, proofs, fingerprints, genome files, and visual artifacts older than older_than_hours, or all of them with all=true. Set embedding_cache=true to target only disposable PAL embedding cache files; combine it with dry_run=true to preview. Never call during ordinary research.",
         "parameters": {
           "additionalProperties": false,
           "anyOf": [
@@ -1020,6 +1043,7 @@
           ],
           "properties": {
             "all": {
+              "description": "Remove all matching local artifacts instead of using an age threshold.",
               "type": "boolean"
             },
             "dry_run": {
@@ -1031,6 +1055,7 @@
               "type": "boolean"
             },
             "older_than_hours": {
+              "description": "Remove matching local artifacts older than this many hours.",
               "minimum": 1,
               "type": "integer"
             }

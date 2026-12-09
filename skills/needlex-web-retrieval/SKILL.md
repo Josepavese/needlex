@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.64
+version: v0.1.65
 description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
 ---
 
@@ -153,8 +153,9 @@ the job they do:
 
 **Audit evidence**
 
-6. `web_proof`: load saved proof records by `trace_id`, `proof_id`, or
-   `chunk_id`. Use it to verify the source span and recorded transformations
+6. `web_proof`: load saved proof records by exactly one of `trace_id`,
+   `proof_id`, or `chunk_id`; the MCP handler rejects zero or multiple
+   identifiers. Use it to verify the source span and recorded transformations
    behind an excerpt. It is not a fresh fetch and cannot make missing evidence
    appear.
 7. `web_replay`: replay a stored `trace_id` and report deterministic stage

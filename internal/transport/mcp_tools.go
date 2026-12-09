@@ -56,12 +56,21 @@ func (r Runner) callMCPDiffTool(args map[string]any) (map[string]any, error) {
 }
 
 func (r Runner) callMCPProofTool(args map[string]any) (map[string]any, error) {
-	lookup := firstNonEmptyRuntimeString(
-		stringArg(args, "chunk_id"),
-		stringArg(args, "proof_id"),
-		stringArg(args, "trace_id"),
-	)
-	result, err := r.loadProof(lookup)
+	candidates := []string{
+		strings.TrimSpace(stringArg(args, "chunk_id")),
+		strings.TrimSpace(stringArg(args, "proof_id")),
+		strings.TrimSpace(stringArg(args, "trace_id")),
+	}
+	provided := candidates[:0]
+	for _, candidate := range candidates {
+		if candidate != "" {
+			provided = append(provided, candidate)
+		}
+	}
+	if len(provided) != 1 {
+		return nil, fmt.Errorf("web_proof requires exactly one of trace_id, proof_id, or chunk_id; got %d", len(provided))
+	}
+	result, err := r.loadProof(provided[0])
 	if err != nil {
 		return nil, err
 	}
@@ -410,9 +419,9 @@ func (r Runner) callMCPActTool(args map[string]any) (map[string]any, error) {
 func mcpReplayTool() mcpTool {
 	return mcpTool{
 		Name:        "web_replay",
-		Description: "Replay a stored trace and report deterministic stage completion.",
+		Description: "Audit a stored trace by replaying its saved deterministic stages. Report which stages complete and whether the recorded run is deterministic. Use it to reproduce or diagnose an audited run; it does not fetch live content or repair a failed read.",
 		InputSchema: schemaExamples(toolSchema(map[string]any{
-			"trace_id": map[string]any{"type": "string"},
+			"trace_id": map[string]any{"type": "string", "description": "Stored trace identifier returned by a successful read, query, or crawl."},
 		}, "trace_id"), map[string]any{"trace_id": "trace_123"}),
 	}
 }
@@ -420,34 +429,40 @@ func mcpReplayTool() mcpTool {
 func mcpDiffTool() mcpTool {
 	return mcpTool{
 		Name:        "web_diff",
-		Description: "Compare two stored traces and report changed stages.",
+		Description: "Audit two stored traces by comparing their recorded stages. Report which stages changed. Use it when two runs disagree or a source appears to have changed between runs; it does not rerun retrieval or prove that the live source changed.",
 		InputSchema: schemaExamples(toolSchema(map[string]any{
-			"trace_a": map[string]any{"type": "string"},
-			"trace_b": map[string]any{"type": "string"},
+			"trace_a": map[string]any{"type": "string", "description": "First stored trace identifier."},
+			"trace_b": map[string]any{"type": "string", "description": "Second stored trace identifier, compared against trace_a."},
 		}, "trace_a", "trace_b"), map[string]any{"trace_a": "trace_a", "trace_b": "trace_b"}),
 	}
 }
 
 func mcpProofTool() mcpTool {
+	schema := toolSchema(map[string]any{
+		"trace_id": map[string]any{"type": "string", "description": "Stored trace identifier; use exactly one of trace_id, proof_id, or chunk_id."},
+		"proof_id": map[string]any{"type": "string", "description": "Stored proof identifier; use exactly one of trace_id, proof_id, or chunk_id."},
+		"chunk_id": map[string]any{"type": "string", "description": "Stored chunk identifier; use exactly one of trace_id, proof_id, or chunk_id."},
+	})
+	schema["anyOf"] = []any{
+		map[string]any{"required": []string{"trace_id"}},
+		map[string]any{"required": []string{"proof_id"}},
+		map[string]any{"required": []string{"chunk_id"}},
+	}
 	return mcpTool{
 		Name:        "web_proof",
-		Description: "Load proof records by trace id, proof id, or chunk id.",
-		InputSchema: schemaExamples(toolSchema(map[string]any{
-			"trace_id": map[string]any{"type": "string"},
-			"proof_id": map[string]any{"type": "string"},
-			"chunk_id": map[string]any{"type": "string"},
-		}), map[string]any{"chunk_id": "chk_123"}, map[string]any{"trace_id": "trace_123"}),
+		Description: "Load saved proof records by exactly one of trace_id, proof_id, or chunk_id. Return the source span and recorded transformations behind an excerpt. Use it to verify a citation; it does not fetch the live page or create evidence that was not recorded.",
+		InputSchema: schemaExamples(schema, map[string]any{"chunk_id": "chk_123"}, map[string]any{"trace_id": "trace_123"}),
 	}
 }
 
 func mcpPruneTool() mcpTool {
 	return mcpTool{
 		Name:        "web_prune",
-		Description: "Operator maintenance. Prune local traces/proofs/fingerprints/genome files, or set embedding_cache=true to dry-run/remove disposable PAL embedding cache files.",
+		Description: "Operator-only destructive maintenance. Remove local traces, proofs, fingerprints, genome files, and visual artifacts older than older_than_hours, or all of them with all=true. Set embedding_cache=true to target only disposable PAL embedding cache files; combine it with dry_run=true to preview. Never call during ordinary research.",
 		InputSchema: func() map[string]any {
 			schema := toolSchema(map[string]any{
-				"all":              map[string]any{"type": "boolean"},
-				"older_than_hours": map[string]any{"type": "integer", "minimum": 1},
+				"all":              map[string]any{"type": "boolean", "description": "Remove all matching local artifacts instead of using an age threshold."},
+				"older_than_hours": map[string]any{"type": "integer", "minimum": 1, "description": "Remove matching local artifacts older than this many hours."},
 				"embedding_cache":  map[string]any{"type": "boolean", "description": "When true, target only PAL embedding cache files under NEEDLEX_HOME/data/embeddings/cache."},
 				"dry_run":          map[string]any{"type": "boolean", "description": "When used with embedding_cache=true, report matching/reclaimable files without deleting them."},
 			})
