@@ -295,11 +295,10 @@ func prepareInteractive(result visualCollectorResult, clip *VisualRect, maxEleme
 	})
 	for index := range kept {
 		kept[index].Ref = fmt.Sprintf("e%d", index+1)
-		kind := kept[index].Kind
 		if kept[index].Disabled {
-			kind = visualKindOff
+			kept[index].Kind = visualKindOff
 		}
-		interactive.Counts[kind] += 1
+		interactive.Counts[kept[index].Kind] += 1
 	}
 	interactive.Window = kept
 	interactive.Captured = len(kept)

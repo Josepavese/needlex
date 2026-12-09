@@ -87,7 +87,7 @@ func resolveExploreTarget(elements []store.ExploreElement, raw string) (store.Ex
 				return element, nil
 			}
 		}
-		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: %s is not in the current map", value)
+		return store.ExploreElement{}, fmt.Errorf("explore_ref_unknown: %s is not in the current map; read the page again with explore to refresh the refs", value)
 	}
 	fields := strings.Fields(normalized)
 	if len(fields) != 2 {

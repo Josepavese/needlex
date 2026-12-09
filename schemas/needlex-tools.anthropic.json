@@ -555,7 +555,7 @@
     },
     {
       "name": "web_act",
-      "description": "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref that no longer exists or changed kind is refused with action_ref_stale or action_target_changed instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map).",
+      "description": "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map).",
       "input_schema": {
         "additionalProperties": false,
         "examples": [
@@ -602,6 +602,10 @@
               "path"
             ],
             "type": "object"
+          },
+          "config_path": {
+            "description": "Optional Needle-X JSON config path.",
+            "type": "string"
           },
           "cookies": {
             "description": "Optional cookies for the target host. Domain scoping is enforced by the HTTP client and the browser.",

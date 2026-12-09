@@ -64,6 +64,15 @@ func TestPrepareInteractiveNumbersInReadingOrder(t *testing.T) {
 	if interactive.Counts[visualKindOff] != 1 || interactive.Counts[visualKindInput] != 0 {
 		t.Fatalf("disabled control must be counted as disabled only: %#v", interactive.Counts)
 	}
+	var disabled VisualElement
+	for _, element := range interactive.Elements {
+		if element.Disabled {
+			disabled = element
+		}
+	}
+	if disabled.Kind != visualKindOff || disabled.Type != "text" {
+		t.Fatalf("disabled control must carry kind disabled and its type, got %#v", disabled)
+	}
 }
 
 func TestPrepareInteractiveDropsElementsOutsideTheCapture(t *testing.T) {

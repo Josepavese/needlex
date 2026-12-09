@@ -357,13 +357,14 @@ func mcpReadTool() mcpTool {
 func mcpActTool() mcpTool {
 	return mcpTool{
 		Name:        "web_act",
-		Description: "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref that no longer exists or changed kind is refused with action_ref_stale or action_target_changed instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map).",
+		Description: "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map).",
 		InputSchema: schemaExamples(toolSchema(withSessionToolSchema(map[string]any{
-			"session_id": map[string]any{"type": "string", "description": "explore.id returned by web_read with explore=true"},
-			"action":     map[string]any{"type": "string", "enum": []string{"click", "type"}, "description": "click a control, or type text into an input"},
-			"ref":        map[string]any{"type": "string", "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3"},
-			"text":       map[string]any{"type": "string", "description": "text to enter; required with action=type"},
-			"submit":     map[string]any{"type": "boolean", "description": "press Enter after typing so the form submits in the same page state; ignored for click"},
+			"session_id":  map[string]any{"type": "string", "description": "explore.id returned by web_read with explore=true"},
+			"action":      map[string]any{"type": "string", "enum": []string{"click", "type"}, "description": "click a control, or type text into an input"},
+			"ref":         map[string]any{"type": "string", "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3"},
+			"text":        map[string]any{"type": "string", "description": "text to enter; required with action=type"},
+			"submit":      map[string]any{"type": "boolean", "description": "press Enter after typing so the form submits in the same page state; ignored for click"},
+			"config_path": map[string]any{"type": "string", "description": "Optional Needle-X JSON config path."},
 		}), "session_id", "action", "ref"),
 			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "e4"},
 			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "bottone 1"},

@@ -68,7 +68,7 @@ Regola per `action` e `explore`:
 1. `explore` compare solo quando la lettura e' stata aperta con `--explore` (CLI) o `explore: true` (MCP): riporta `id`, `url`, `refs`, `steps`, `created_at`, `updated_at`
 2. `action` compare solo su un passo `act`: riporta `action` (`click`/`type`), `ref` risolto, `kind`, `name`, `matched_by` (`key` o `kind+name`), `before_url`, `after_url`, `navigated`, `duration_ms` e, per `type`, `focused` e `text_length`
 3. `navigated` confronta l'URL top-level: un link dentro un iframe same-origin naviga il frame, quindi puo' restare `false` mentre la nuova mappa mostra il contenuto cambiato
-4. un ref vecchio fallisce con `action_ref_stale`, un controllo cambiato con `action_target_changed`, un controllo coperto con `action_target_obscured`; un'azione fallita non degrada in una lettura statica
+4. un ref che la mappa corrente non contiene più fallisce con `explore_ref_unknown`, un elemento sparito dalla pagina con `action_ref_stale`, un controllo cambiato con `action_target_changed`, un controllo coperto con `action_target_obscured`; un'azione fallita non degrada in una lettura statica
 5. i ref vengono rinumerati a ogni risposta: la mappa restituita e' l'autorizzazione per il passo successivo
 
 Regola per `evidence`:

@@ -145,11 +145,12 @@ const visualElementsScript = `(() => {
     if (!overlaps(pageX, pageY, rect.width, rect.height)) continue;
     if (elements.length >= COLLECT) { truncated = true; continue; }
     const type = (el.getAttribute('type') || '').toLowerCase();
+    const effectiveType = type || (el.tagName === 'INPUT' ? 'text' : el.tagName === 'TEXTAREA' ? 'textarea' : el.tagName === 'SELECT' ? 'select' : el.isContentEditable ? 'text' : '');
     elements.push({
       key: candidate.prefix + pathOf(el),
       kind: kindOf(el),
       tag: el.tagName.toLowerCase(),
-      type: type,
+      type: effectiveType,
       role: (el.getAttribute('role') || '').toLowerCase(),
       name: nameOf(el).slice(0, 160),
       label: labelOf(el).slice(0, 160),

@@ -269,7 +269,7 @@ page.
 Limits, stated rather than hidden:
 
 1. every act reopens the stored URL; DOM state that is not in the URL (typed text, toggles, open menus, transient SPA state) is not carried across calls, and a click that only mutates such state reports `navigated: false`
-2. refs are valid only for the map that returned them; a ref that no longer exists fails with `action_ref_stale`, and a control that changed kind fails with `action_target_changed` rather than clicking something else
+2. refs are valid only for the map that returned them; a ref the current map no longer contains fails with `explore_ref_unknown`, an element that vanished from the page after the map fails with `action_ref_stale`, and a control that changed kind fails with `action_target_changed` rather than clicking something else
 3. an action is never degraded to a static DOM dump: if the CDP render fails, `act` fails and says why
 4. only refs from the current map are accepted, only `click` and `type` are supported, and the caller never supplies a selector or JavaScript
 5. a control the top document can hit-test fails with `action_target_obscured` when another element covers every sampled point, instead of clicking the overlay; a control inside a shadow root or a frame is clicked at its reported map geometry, because the top document cannot see through that boundary

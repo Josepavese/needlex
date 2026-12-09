@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.59
+version: v0.1.60
 description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
 ---
 
@@ -248,7 +248,7 @@ When the shortest path to the content is the page's own control, use a dialog st
 3. `type` needs `text`; `submit: true` (CLI `--enter`) presses Enter in the same page state, which is how a search form is submitted. Without it, typed text exists only until the next call reopens the page.
 4. The reply carries `action` (`ref` resolved, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`) and a fresh read with a new map. Use the new refs for the next step; the old ones are stale.
 5. Each call reopens the stored URL: navigation and form submits persist, transient DOM state (open menus, toggles, autocomplete lists) does not. A link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the new frame content.
-6. Failures are explicit and never degrade into a static read: `action_ref_stale` (ref no longer in the map), `action_target_changed` (control changed kind), `action_target_obscured` (covered at every sampled point), `action_target_disabled`, `action_target_not_editable`, plus session errors such as `explore_ref_unknown` (bad position or kind) and `explore_session_conflict`. If a step fails, re-read the page rather than guessing another ref.
+6. Failures are explicit and never degrade into a static read: `explore_ref_unknown` (the ref is not in the current map, typically after the map was replaced), `action_ref_stale` (the element vanished from the page after the map), `action_target_changed` (control changed kind), `action_target_obscured` (covered at every sampled point), `action_target_disabled`, `action_target_not_editable`, plus session errors such as `explore_session_conflict`. If a step fails, re-read the page rather than guessing another ref.
 7. The handle is safe to keep for the task: sessions are private files under the state root, expire after 7 days, keep the last 50 steps, and store no credentials. The page is fetched again with the caller's session on each step.
 8. Do not script long autonomous sequences: verify the returned map or text between steps, and stop when the objective is met or the map no longer offers the control.
 

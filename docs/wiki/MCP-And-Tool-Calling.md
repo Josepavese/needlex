@@ -238,7 +238,7 @@ new map:
 1. `ref` is the `eN` label or the phrase `<kind> <position>`: kind is `link`/`collegamento`, `button`/`bottone`/`pulsante`, `input`/`campo`, `js`, `disabled`/`disabilitato`, and position counts controls of that kind in reading order
 2. the action runs inside the render that produces the response, so the reply carries `action` (`ref`, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`) and the next `visual_capture.interactive` map
 3. `action: "type"` requires `text`; `submit: true` presses Enter in the same page state, which is how a search form is submitted
-4. a stale ref fails with `action_ref_stale`, a changed control with `action_target_changed`, a covered control with `action_target_obscured`; the action never degrades into a static DOM dump
+4. a ref the current map no longer contains fails with `explore_ref_unknown`, an element that vanished from the page with `action_ref_stale`, a changed control with `action_target_changed`, a covered control with `action_target_obscured`; the action never degrades into a static DOM dump
 5. each call reopens the stored URL, so DOM state not represented in the URL (open menus, toggles, typed text) is not carried to the next call; navigation and form submits are
 6. a link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the frame's new content
 7. session files live under the state root (`explore/`), are private to the user, expire after 7 days and keep the last 50 steps
