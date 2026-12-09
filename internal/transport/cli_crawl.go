@@ -70,6 +70,7 @@ func parseCrawlArgs(args []string, stderr io.Writer) (configPath, profile, userA
 	session = &sessionFlags{}
 	fs.StringVar(&configPath, "config", "", "path to JSON config file")
 	session.register(fs)
+	session.registerRenderOrigins(fs)
 	fs.StringVar(&profile, "profile", "", "packing profile: tiny, standard, or deep")
 	fs.StringVar(&userAgent, "user-agent", "", "override HTTP user agent")
 	fs.StringVar(&retrievalEffort, "retrieval-effort", "", "retrieval effort: minimal, light, balanced, standard, or exhaustive")

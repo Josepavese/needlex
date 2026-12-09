@@ -297,6 +297,46 @@ func assertDownloadModes(t *testing.T, directory, file string) {
 	}
 }
 
+func TestFetchRejectsRenderCookieOrigins(t *testing.T) {
+	sessionPath := filepath.Join(t.TempDir(), "session.json")
+	content := `{"cookies":[{"name":"sid","value":"x","domain":"example.com","host_only":true,"path":"/"}],"render_cookie_origins":["https://example.com"]}`
+	if err := os.WriteFile(sessionPath, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRunner()
+	r.storeRoot = t.TempDir()
+	var stdout, stderr bytes.Buffer
+	code := r.Run([]string{"fetch", "https://example.com", "--session", sessionPath}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "does not render") {
+		t.Fatalf("fetch render origins: code=%d stderr=%q", code, &stderr)
+	}
+}
+
+func TestFetchFlagRejectsRenderCookieOrigins(t *testing.T) {
+	r := NewRunner()
+	r.storeRoot = t.TempDir()
+	var stdout, stderr bytes.Buffer
+	code := r.Run([]string{"fetch", "https://example.com", "--render-cookie-origin", "https://example.com"}, &stdout, &stderr)
+	if code != 2 || !strings.Contains(stderr.String(), "does not render") {
+		t.Fatalf("fetch render origin flag: code=%d stderr=%q", code, &stderr)
+	}
+}
+
+func TestFetchMCPRejectsRenderCookieOrigins(t *testing.T) {
+	r := NewRunner()
+	r.storeRoot = t.TempDir()
+	_, err := r.callMCPFetchTool(map[string]any{
+		"url": "https://example.com",
+		"cookies": []any{map[string]any{
+			"name": "sid", "value": "x", "domain": "example.com", "host_only": true,
+		}},
+		"render_cookie_origins": []any{"https://example.com"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "does not render") {
+		t.Fatalf("MCP fetch render origins error=%v", err)
+	}
+}
+
 func TestFetchCLISessionHeadersCookiesAndURLUserinfo(t *testing.T) {
 	const secret = "Bearer session-secret"
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

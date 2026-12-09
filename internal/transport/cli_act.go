@@ -20,6 +20,7 @@ func (r Runner) runAct(args []string, stdout, stderr io.Writer) int {
 	var jsonOut bool
 	fs.StringVar(&configPath, "config", "", "path to JSON config file")
 	session.register(fs)
+	session.registerRenderOrigins(fs)
 	fs.StringVar(&clickRef, "click", "", "ref to click: e1, or a kind and position such as bottone 1")
 	fs.StringVar(&typeRef, "type", "", "ref of the field to fill: e3, or campo 2")
 	fs.StringVar(&text, "text", "", "text to enter with --type")

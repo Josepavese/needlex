@@ -45,7 +45,6 @@ func (s *sessionFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&s.path, "session", "", "path to a navigation-session JSON file (default: NEEDLEX_SESSION)")
 	fs.Var(&s.headers, "header", "request header NAME: VALUE for the target origin; repeat for multiple headers")
 	fs.Var(&s.cookies, "cookie", "cookie NAME=VALUE for the target host; repeat for multiple cookies")
-	fs.Var(&s.renderOrigins, "render-cookie-origin", "seed cookies scoped to this exact origin in rendered pages, for sibling-origin subresources; repeat for multiple origins")
 	fs.StringVar(&s.proxy, "proxy", "", "HTTP(S) or SOCKS5 proxy URL; requires network.policy=any")
 	fs.BoolVar(&s.insecure, "insecure", false, "disable TLS certificate verification for this session (explicit opt-in)")
 	fs.StringVar(&s.browserProfile, "browser-profile", "", "import cookies from a Chromium user-data or profile directory")
@@ -95,6 +94,12 @@ func (s *sessionFlags) load(cfg config.Config, targetURL string) (*platform.Sess
 		return nil, targetURL, err
 	}
 	return session, sanitized, nil
+}
+
+// registerRenderOrigins adds the opt-in only to surfaces that actually render.
+// HTTP-only fetch must not advertise an option it cannot honor.
+func (s *sessionFlags) registerRenderOrigins(fs *flag.FlagSet) {
+	fs.Var(&s.renderOrigins, "render-cookie-origin", "also seed this exact origin's cookies when the page renders; it must have a matching session cookie; repeat for multiple sibling origins")
 }
 
 func (s *sessionFlags) applyTarget(sessionConfig *platform.SessionConfig, targetURL string) error {

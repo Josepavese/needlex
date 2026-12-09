@@ -38,6 +38,13 @@ func renderCookieOrigins(raw []string) ([]*url.URL, error) {
 	return out, nil
 }
 
+// HasRenderCookieOrigins reports whether this session explicitly seeds a
+// sibling origin into rendered pages. HTTP-only surfaces can use it to reject
+// the option instead of silently ignoring it.
+func (s *Session) HasRenderCookieOrigins() bool {
+	return s != nil && len(s.renderOrigins) > 0
+}
+
 func (s *Session) hasCookieForHost(host string) bool {
 	host = strings.ToLower(strings.TrimSpace(host))
 	if s == nil || host == "" {

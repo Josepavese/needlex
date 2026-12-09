@@ -727,7 +727,7 @@
     },
     {
       "name": "web_fetch",
-      "description": "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence.",
+      "description": "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence. This tool does not render, so render_cookie_origins is not accepted.",
       "input_schema": {
         "additionalProperties": false,
         "examples": [
@@ -833,13 +833,6 @@
           "proxy": {
             "description": "Optional HTTP(S) or SOCKS5 proxy; requires network.policy=any.",
             "type": "string"
-          },
-          "render_cookie_origins": {
-            "description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "session_path": {
             "description": "Optional path to a navigation-session JSON file. Values may use env:NAME or file:PATH references; otherwise set NEEDLEX_SESSION.",

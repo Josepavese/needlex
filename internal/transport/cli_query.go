@@ -69,6 +69,7 @@ func parseQueryArgs(args []string, stderr io.Writer) (configPath, goal, assertio
 	session = &sessionFlags{}
 	fs.StringVar(&configPath, "config", "", "path to JSON config file")
 	session.register(fs)
+	session.registerRenderOrigins(fs)
 	fs.StringVar(&goal, "goal", "", "query goal")
 	fs.StringVar(&assertion, "assertion", "", assertionHelp)
 	fs.BoolVar(&observeAcquisition, "observe-acquisition", observeAcquisitionDefault, acquisitionObservationHelp)

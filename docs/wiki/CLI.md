@@ -386,6 +386,19 @@ Example session file:
   seed that origin's cookies too. Each origin must already have a matching
   cookie in the session; wildcards, paths and credentials are rejected. This
   is an explicit opt-in, not a global cookie export.
+
+  Only rendered surfaces accept it: `read`, `query`, `crawl` and `act`.
+  `fetch` is HTTP-only, does not render, and rejects a session that declares
+  `render_cookie_origins`; the flag is not registered on `fetch`. When a read
+  explicitly uses `--render off`, the option has no effect because no sibling
+  request can occur. Headers are not propagated to the sibling origin, only
+  cookies already scoped to it.
+
+  ```bash
+  needlex read https://task.example.com/dashboard --render required \
+    --session ./session.json \
+    --render-cookie-origin https://api.example.com --visual viewport
+  ```
 - `--proxy`/session `proxy` requires `network.policy=any`; under the public
   policy the proxy cannot be inspected and the command rejects the combination.
   The browser uses the proxy for autonomous traffic when it launches its

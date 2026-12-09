@@ -189,6 +189,7 @@ func (r Runner) runRead(args []string, stdout, stderr io.Writer) int {
 
 	fs.StringVar(&configPath, "config", "", "path to JSON config file")
 	session.register(fs)
+	session.registerRenderOrigins(fs)
 	fs.StringVar(&objective, "objective", "", "optional read objective")
 	fs.StringVar(&assertion, "assertion", "", assertionHelp)
 	fs.BoolVar(&observeAcquisition, "observe-acquisition", observeAcquisitionDefault, acquisitionObservationHelp)
