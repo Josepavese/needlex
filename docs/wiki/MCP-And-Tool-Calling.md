@@ -33,11 +33,11 @@ Current MCP tool set:
 
 | Tool | Required input | What it does | CLI equivalent |
 | --- | --- | --- | --- |
-| `web_read` | `url` | One URL to compact proof-backed context. `explore: true` starts a dialog and returns `explore.id`; `visual` adds a raster from the same render; PDFs add `document_extraction`; `include_diagnostics: true` opts into bulky detail. | `needlex read` |
+| `web_read` | `url` | Turn one URL into compact proof-backed context. `explore: true` starts a dialog and returns `explore.id`; `visual` adds a raster from the same render; PDFs add `document_extraction`; `include_diagnostics: true` opts into bulky detail. | `needlex read` |
 | `web_act` | `session_id`, `action`, `ref` | Exactly one click or type on the current `explore` map, then a fresh read and a new map. `type` also needs `text`; optional `submit: true` presses Enter. | `needlex act` |
 | `web_query` | `goal` | Goal-oriented routing from a verified `seed_url`; `same_site_links` is the normal mode, `off` is exact-page only, and `web_search` is experimental explicit opt-in. | `needlex query` |
 | `web_crawl` | `seed_url` | Bounded link traversal from a seed with `max_pages`, `max_depth`, and `same_domain`. | `needlex crawl` |
-| `web_fetch` | `url` | Original HTTP bytes and linked assets to local paths, with HTTP metadata and SHA-256. It does not render. | `needlex fetch` |
+| `web_fetch` | `url` | Save original HTTP bytes and linked assets to local paths, with HTTP metadata and SHA-256. It does not render. | `needlex fetch` |
 | `web_proof` | one of `trace_id`, `proof_id`, `chunk_id` | Saved proof records: source span and recorded transformations behind an excerpt. Not a fresh fetch. | `needlex proof` |
 | `web_replay` | `trace_id` | Deterministic replay of a stored trace with stage completion. It audits an existing run; it is not a live retrieval retry. | `needlex replay` |
 | `web_diff` | `trace_a`, `trace_b` | Changed stages between two stored traces, for run-to-run comparison or source drift investigation. | `needlex diff` |
