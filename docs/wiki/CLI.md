@@ -480,6 +480,9 @@ is rejected, times out, or reaches an MFA, passkey or captcha step. Those
 challenges are deliberately not automated; rerun guided login without
 `--credentials-file` and complete them once. Credentials are read only into
 process memory: they are not echoed, logged or written into the session file.
+If the login succeeds but zero cookies are imported, the provider used
+session-only cookies that the headless browser discarded; retry with a full
+Chrome executable via `--browser`, or use guided login.
 
 `--render-cookie-origin` is repeatable. After login, Needle-X visits each exact
 origin once so its cookie is established in the same persistent profile, then
