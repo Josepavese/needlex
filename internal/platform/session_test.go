@@ -193,6 +193,88 @@ func TestRenderCookieOriginsRefuseUnscopedOrBroadValues(t *testing.T) {
 	}
 }
 
+func TestHeadersForRenderAppliesOnlyTargetAndDeclaredOrigins(t *testing.T) {
+	session, err := NewSession(SessionConfig{
+		Headers: []SessionHeader{
+			{Origin: "https://app.example.com", Name: "Authorization", Value: "Bearer target"},
+			{Origin: "https://api.example.com", Name: "Authorization", Value: "Bearer sibling"},
+			{Origin: "https://other.example.com", Name: "X-Other", Value: "no"},
+		},
+		RenderHeaderOrigins: []string{"https://api.example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := "https://app.example.com/dashboard"
+	cases := []struct {
+		url  string
+		want string
+	}{
+		{"https://app.example.com/dashboard", "Bearer target"},
+		{"https://api.example.com/data", "Bearer sibling"},
+		{"https://other.example.com/data", ""},
+		{"https://sub.api.example.com/data", ""},
+	}
+	for _, test := range cases {
+		rules := session.HeadersForRender(test.url, target)
+		if got := rules["Authorization"]; got != test.want {
+			t.Fatalf("HeadersForRender(%s)=%q, want %q (all=%v)", test.url, got, test.want, rules)
+		}
+		if test.want == "" && len(rules) != 0 {
+			t.Fatalf("HeadersForRender(%s) leaked headers: %v", test.url, rules)
+		}
+	}
+	if !session.HasRenderHeaderOrigins() {
+		t.Fatal("render header origins not reported")
+	}
+}
+
+func TestHeadersForRenderHidesUndeclaredSiblingRules(t *testing.T) {
+	session, err := NewSession(SessionConfig{
+		Headers: []SessionHeader{{Origin: "https://api.example.com", Name: "Authorization", Value: "Bearer sibling"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rules := session.HeadersForRender("https://api.example.com/data", "https://app.example.com/"); len(rules) != 0 {
+		t.Fatalf("undeclared sibling header leaked: %v", rules)
+	}
+}
+
+func TestRenderHeaderOriginsRefuseUnscopedOrBroadValues(t *testing.T) {
+	cases := []struct {
+		name    string
+		origins []string
+		want    string
+	}{
+		{"relative", []string{"api.example.com"}, "only scheme"},
+		{"wildcard", []string{"https://*.example.com"}, "exact host"},
+		{"path", []string{"https://api.example.com/private"}, "only scheme"},
+		{"userinfo", []string{"https://user@api.example.com"}, "only scheme"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := NewSession(SessionConfig{
+				Headers:             []SessionHeader{{Origin: "https://app.example.com", Name: "Authorization", Value: "Bearer target"}},
+				RenderHeaderOrigins: test.origins,
+			})
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("NewSession(%v) error=%v, want %q", test.origins, err, test.want)
+			}
+		})
+	}
+}
+
+func TestRenderHeaderOriginsRequireScopedHeader(t *testing.T) {
+	_, err := NewSession(SessionConfig{
+		Headers:             []SessionHeader{{Origin: "https://app.example.com", Name: "Authorization", Value: "Bearer target"}},
+		RenderHeaderOrigins: []string{"https://api.example.com"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "has no scoped session header") {
+		t.Fatalf("missing header error=%v", err)
+	}
+}
+
 func TestRenderCookieOriginsRequireAScopedCookie(t *testing.T) {
 	_, err := NewSession(SessionConfig{
 		Cookies:             []SessionCookie{{Name: "target", Value: "yes", Domain: "a.example.com", HostOnly: true, Path: "/"}},

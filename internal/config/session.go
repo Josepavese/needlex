@@ -22,6 +22,7 @@ type sessionFile struct {
 	Cookies             []sessionCookie        `json:"cookies,omitempty"`
 	BrowserProfile      *sessionBrowserProfile `json:"browser_profile,omitempty"`
 	RenderCookieOrigins []string               `json:"render_cookie_origins,omitempty"`
+	RenderHeaderOrigins []string               `json:"render_header_origins,omitempty"`
 	Proxy               string                 `json:"proxy,omitempty"`
 	TLS                 sessionTLS             `json:"tls,omitempty"`
 }
@@ -94,10 +95,15 @@ func LoadSession(path string) (platform.SessionConfig, error) {
 		}
 		return filepath.Join(baseDir, value)
 	}
-	out := platform.SessionConfig{RenderCookieOrigins: raw.RenderCookieOrigins, ProxyURL: raw.Proxy, TLS: platform.SessionTLS{
-		CAFile: resolvePath(raw.TLS.CAFile), ClientCertFile: resolvePath(raw.TLS.ClientCertFile),
-		ClientKeyFile: resolvePath(raw.TLS.ClientKeyFile), InsecureSkipVerify: raw.TLS.InsecureSkipVerify,
-	}}
+	out := platform.SessionConfig{
+		RenderCookieOrigins: raw.RenderCookieOrigins,
+		RenderHeaderOrigins: raw.RenderHeaderOrigins,
+		ProxyURL:            raw.Proxy,
+		TLS: platform.SessionTLS{
+			CAFile: resolvePath(raw.TLS.CAFile), ClientCertFile: resolvePath(raw.TLS.ClientCertFile),
+			ClientKeyFile: resolvePath(raw.TLS.ClientKeyFile), InsecureSkipVerify: raw.TLS.InsecureSkipVerify,
+		},
+	}
 	if raw.BrowserProfile != nil {
 		profilePath := strings.TrimSpace(raw.BrowserProfile.Path)
 		if profilePath == "" {

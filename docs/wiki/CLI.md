@@ -345,6 +345,7 @@ Example session file:
     "profile": "Default"
   },
   "render_cookie_origins": ["https://api.example.com"],
+  "render_header_origins": ["https://api.example.com"],
   "proxy": "http://127.0.0.1:8080",
   "tls": {
     "ca_file": "/etc/needlex/private-ca.pem",
@@ -355,9 +356,12 @@ Example session file:
 }
 ```
 
-- `origin` is exactly `scheme://host[:port]`; a header is sent only to that
-  origin, never to a cross-origin redirect or asset. The browser renderer
-  applies the same rules through CDP request interception.
+- `origin` is exactly `scheme://host[:port]`; a header is sent only to its
+  authorized origin. A redirect or asset on another origin receives it only
+  when that exact origin is separately declared in `render_header_origins` for
+  a rendered page. The browser renderer applies target-origin rules by default
+  and sibling rules only for declared origins. Inline CLI/MCP `headers` are
+  target-origin; a sibling header must live in the session file.
 - `value` may be a literal, `env:VARIABLE` or `file:PATH` (relative to the
   session file); use `literal:` when a literal starts with `env:` or `file:`.
 - `--session` wins over `NEEDLEX_SESSION`, which wins over `session_file` in the
@@ -389,15 +393,23 @@ Example session file:
 
   Only rendered surfaces accept it: `read`, `query`, `crawl` and `act`.
   `fetch` is HTTP-only, does not render, and rejects a session that declares
-  `render_cookie_origins`; the flag is not registered on `fetch`. When a read
-  explicitly uses `--render off`, the option has no effect because no sibling
-  request can occur. Headers are not propagated to the sibling origin, only
-  cookies already scoped to it.
+  `render_cookie_origins` or `render_header_origins`; neither flag is
+  registered on `fetch`. When a read explicitly uses `--render off`, the
+  options have no effect because no sibling request can occur.
+
+  Header rules use the same explicit-origin model. Target-origin headers are
+  always applied; a header scoped to a sibling origin is ignored by the
+  renderer unless that origin is named in `render_header_origins` (repeatable
+  CLI flag `--render-header-origin`). The origin must already have a matching
+  header rule in the session file, and wildcards or paths are rejected. This
+  is separate from cookies: declaring an origin for headers does not seed its
+  cookies, and vice versa.
 
   ```bash
   needlex read https://task.example.com/dashboard --render required \
     --session ./session.json \
-    --render-cookie-origin https://api.example.com --visual viewport
+    --render-cookie-origin https://api.example.com \
+    --render-header-origin https://api.example.com --visual viewport
   ```
 - `--proxy`/session `proxy` requires `network.policy=any`; under the public
   policy the proxy cannot be inspected and the command rejects the combination.

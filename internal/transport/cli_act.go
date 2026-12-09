@@ -89,5 +89,5 @@ func (r Runner) runAct(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeActUsage(w io.Writer) {
-	writeUsage(w, "needlex act <session-id> (--click REF | --type REF --text TEXT [--enter]) [--json] [--json-mode compact|full] [--config path] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]", "REF is e1 from the map or a kind and position: bottone 1, link 2, campo 3")
+	writeUsage(w, "needlex act <session-id> (--click REF | --type REF --text TEXT [--enter]) [--json] [--json-mode compact|full] [--config path] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]", "REF is e1 from the map or a kind and position: bottone 1, link 2, campo 3")
 }

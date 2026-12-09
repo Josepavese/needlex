@@ -38,7 +38,7 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 	defer conn.CloseNow() //nolint:errcheck
 	collector := newNetworkCollector(req.URL, req.NetworkMaxBytes, req.NetworkResourceMaxBytes, req.NetworkMaxResources, req.NetworkMaxMessages)
 	cdp := &cdpClient{conn: conn}
-	interceptor := &fetchInterceptor{cdp: cdp, ctx: ctx, session: req.Session}
+	interceptor := &fetchInterceptor{cdp: cdp, ctx: ctx, targetURL: req.URL, session: req.Session}
 	cdp.onEvent = func(msg cdpMessage) {
 		collector.handleEvent(msg)
 		interceptor.handleEvent(msg)

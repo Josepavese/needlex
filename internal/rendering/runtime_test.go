@@ -216,6 +216,85 @@ func TestRuntimeAppliesSessionCookiesBeforeNavigation(t *testing.T) {
 	}
 }
 
+func TestRuntimeAppliesSessionHeadersToOptedInSiblingOrigin(t *testing.T) {
+	browser := runnableBrowserOrSkip(t)
+	var authorized atomic.Bool
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer sibling" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		authorized.Store(true)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"value":"authenticated-sibling-data"}`)
+	}))
+	defer api.Close()
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprintf(w, `<!doctype html><p id="api">pending</p><script>
+fetch(%q).then(r=>{if(!r.ok)throw new Error('status '+r.status);return r.json()}).then(d=>document.querySelector('#api').textContent=d.value)
+  .catch(e=>document.querySelector('#api').textContent='ERROR:'+e.message)
+</script>`, api.URL+"/data")
+	}))
+	defer page.Close()
+
+	apiOrigin := platform.Origin(mustParseURL(t, api.URL))
+	session, err := platform.NewSession(platform.SessionConfig{
+		Headers:             []platform.SessionHeader{{Origin: apiOrigin, Name: "Authorization", Value: "Bearer sibling"}},
+		RenderHeaderOrigins: []string{apiOrigin},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.DefaultRenderConfig()
+	cfg.BrowserPath = browser
+	cfg.NetworkIdleMS = 300
+	runtime, err := NewRuntime(cfg, platform.NetworkPolicyAny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close() //nolint:errcheck
+
+	rendered, err := runtime.Render(context.Background(), Request{URL: page.URL, Session: session, Timeout: 10 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !authorized.Load() || !strings.Contains(rendered.HTML, "authenticated-sibling-data") {
+		t.Fatalf("opted-in sibling header missing: authorized=%v html=%s", authorized.Load(), rendered.HTML)
+	}
+
+	authorized.Store(false)
+	withoutOptIn, err := platform.NewSession(platform.SessionConfig{
+		Headers: []platform.SessionHeader{{Origin: apiOrigin, Name: "Authorization", Value: "Bearer sibling"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	isolated, err := runtime.Render(context.Background(), Request{URL: page.URL, Session: withoutOptIn, Timeout: 10 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if authorized.Load() || !strings.Contains(isolated.HTML, "ERROR:") {
+		t.Fatalf("undeclared sibling header leaked: authorized=%v html=%s", authorized.Load(), isolated.HTML)
+	}
+}
+
+func mustParseURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed
+}
+
 func TestRuntimeAppliesSessionHeadersToOriginRequests(t *testing.T) {
 	browser := runnableBrowserOrSkip(t)
 	var sawAPI atomic.Bool

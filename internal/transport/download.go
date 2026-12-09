@@ -20,16 +20,18 @@ const (
 
 func (r Runner) runFetch(args []string, stdout, stderr io.Writer) int {
 	for _, arg := range args {
-		if arg == "-render-cookie-origin" || arg == "--render-cookie-origin" ||
-			strings.HasPrefix(arg, "-render-cookie-origin=") || strings.HasPrefix(arg, "--render-cookie-origin=") {
-			fmt.Fprintln(stderr, "fetch: render_cookie_origins applies only to rendered reads (read, query, crawl, act); fetch does not render")
-			return 2
+		for _, flagName := range []string{"render-cookie-origin", "render-header-origin"} {
+			if arg == "-"+flagName || arg == "--"+flagName ||
+				strings.HasPrefix(arg, "-"+flagName+"=") || strings.HasPrefix(arg, "--"+flagName+"=") {
+				fmt.Fprintln(stderr, "fetch: render_cookie_origins and render_header_origins apply only to rendered reads (read, query, crawl, act); fetch does not render")
+				return 2
+			}
 		}
 	}
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		writeUsage(fs.Output(), downloadUsage, "Save original HTTP(S) response bytes and print file paths as JSON. This HTTP-only surface does not render and does not accept render_cookie_origins; use read, query, crawl or act for rendered pages.")
+		writeUsage(fs.Output(), downloadUsage, "Save original HTTP(S) response bytes and print file paths as JSON. This HTTP-only surface does not render and does not accept render_cookie_origins or render_header_origins; use read, query, crawl or act for rendered pages.")
 		fs.PrintDefaults()
 	}
 	var request pipeline.DownloadRequest
@@ -67,8 +69,8 @@ func (r Runner) runFetch(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "fetch: code=%s error=%v\n", pipeline.DownloadErrorCode(err), err)
 		return 1
 	}
-	if sessionRuntime != nil && sessionRuntime.HasRenderCookieOrigins() {
-		fmt.Fprintln(stderr, "fetch: render_cookie_origins applies only to rendered reads (read, query, crawl, act); fetch does not render")
+	if sessionRuntime != nil && (sessionRuntime.HasRenderCookieOrigins() || sessionRuntime.HasRenderHeaderOrigins()) {
+		fmt.Fprintln(stderr, "fetch: render_cookie_origins and render_header_origins apply only to rendered reads (read, query, crawl, act); fetch does not render")
 		return 2
 	}
 	request.URL = targetURL
@@ -125,8 +127,8 @@ func (r Runner) callMCPFetchTool(args map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if session != nil && session.HasRenderCookieOrigins() {
-		return nil, errors.New("render_cookie_origins applies only to rendered reads (web_read, web_query, web_crawl, web_act); web_fetch does not render")
+	if session != nil && (session.HasRenderCookieOrigins() || session.HasRenderHeaderOrigins()) {
+		return nil, errors.New("render_cookie_origins and render_header_origins apply only to rendered reads (web_read, web_query, web_crawl, web_act); web_fetch does not render")
 	}
 	result, err := r.download(pipeline.DownloadRequest{
 		URL: targetURL, Assets: boolArg(args, "assets"),
@@ -147,11 +149,12 @@ func mcpFetchTool() mcpTool {
 		"asset_origins": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Extra asset origins (scheme, host and optional port), for example a trusted CDN. Requires assets=true."},
 		"max_bytes":     map[string]any{"type": "integer", "minimum": 1, "default": pipeline.DefaultDownloadMaxBytes, "description": "Maximum total bytes for the page and all downloaded assets. A failed download discards its files."},
 	}), "url")
-	// Fetch is HTTP-only; do not advertise a render option it rejects.
+	// Fetch is HTTP-only; do not advertise render options it rejects.
 	delete(schema["properties"].(map[string]any), "render_cookie_origins")
+	delete(schema["properties"].(map[string]any), "render_header_origins")
 	return mcpTool{
 		Name:        webFetchTool,
-		Description: "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence. This tool does not render, so render_cookie_origins is not accepted.",
+		Description: "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence. This tool does not render, so render_cookie_origins and render_header_origins are not accepted.",
 		InputSchema: schemaExamples(schema, map[string]any{"url": "https://example.com", "assets": true}),
 	}
 }

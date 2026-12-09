@@ -18,6 +18,7 @@ type fetchInterceptor struct {
 	cdp       *cdpClient
 	ctx       context.Context
 	sessionID string
+	targetURL string
 	session   *platform.Session
 	err       error
 }
@@ -38,7 +39,7 @@ func (f *fetchInterceptor) handleEvent(msg cdpMessage) {
 	}
 	params := map[string]any{"requestId": event.RequestID}
 	if f.session != nil {
-		if rules := f.session.HeadersFor(event.Request.URL); len(rules) > 0 {
+		if rules := f.session.HeadersForRender(event.Request.URL, f.targetURL); len(rules) > 0 {
 			params["headers"] = mergeFetchHeaders(fetchHeaders(event.Request.Headers), rules)
 		}
 	}

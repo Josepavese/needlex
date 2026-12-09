@@ -15,14 +15,15 @@ import (
 // persistent, origin-scoped form; the repeated flags are convenience overrides
 // for the command target and are never echoed back by receipts or errors.
 type sessionFlags struct {
-	path               string
-	headers            headerValues
-	cookies            cookieValues
-	renderOrigins      headerValues
-	proxy              string
-	insecure           bool
-	browserProfile     string
-	browserProfileName string
+	path                string
+	headers             headerValues
+	cookies             cookieValues
+	renderOrigins       headerValues
+	renderHeaderOrigins headerValues
+	proxy               string
+	insecure            bool
+	browserProfile      string
+	browserProfileName  string
 }
 
 type headerValues []string
@@ -100,19 +101,20 @@ func (s *sessionFlags) load(cfg config.Config, targetURL string) (*platform.Sess
 // HTTP-only fetch must not advertise an option it cannot honor.
 func (s *sessionFlags) registerRenderOrigins(fs *flag.FlagSet) {
 	fs.Var(&s.renderOrigins, "render-cookie-origin", "also seed this exact origin's cookies when the page renders; it must have a matching session cookie; repeat for multiple sibling origins")
+	fs.Var(&s.renderHeaderOrigins, "render-header-origin", "also apply this exact origin's session headers when the page renders; it must have a matching header rule; repeat for multiple sibling origins")
 }
 
 func (s *sessionFlags) applyTarget(sessionConfig *platform.SessionConfig, targetURL string) error {
 	if strings.TrimSpace(targetURL) == "" {
-		if len(s.headers) > 0 || len(s.cookies) > 0 || len(s.renderOrigins) > 0 {
-			return errors.New("--header, --cookie and --render-cookie-origin require a target URL origin")
+		if len(s.headers) > 0 || len(s.cookies) > 0 || len(s.renderOrigins) > 0 || len(s.renderHeaderOrigins) > 0 {
+			return errors.New("--header, --cookie, --render-cookie-origin and --render-header-origin require a target URL origin")
 		}
 		return nil
 	}
 	parsedTarget, err := url.Parse(strings.TrimSpace(targetURL))
 	if err != nil || parsedTarget.Hostname() == "" || (parsedTarget.Scheme != "http" && parsedTarget.Scheme != "https") {
-		if len(s.headers) > 0 || len(s.cookies) > 0 || len(s.renderOrigins) > 0 {
-			return errors.New("--header, --cookie and --render-cookie-origin require an absolute HTTP(S) target URL")
+		if len(s.headers) > 0 || len(s.cookies) > 0 || len(s.renderOrigins) > 0 || len(s.renderHeaderOrigins) > 0 {
+			return errors.New("--header, --cookie, --render-cookie-origin and --render-header-origin require an absolute HTTP(S) target URL")
 		}
 		return nil
 	}
@@ -148,6 +150,7 @@ func (s *sessionFlags) applyTarget(sessionConfig *platform.SessionConfig, target
 		})
 	}
 	sessionConfig.RenderCookieOrigins = append(sessionConfig.RenderCookieOrigins, s.renderOrigins...)
+	sessionConfig.RenderHeaderOrigins = append(sessionConfig.RenderHeaderOrigins, s.renderHeaderOrigins...)
 	return nil
 }
 
@@ -199,7 +202,7 @@ func sessionFromMCPArgs(args map[string]any, cfg config.Config, targetURL string
 }
 
 func sessionConfigured(cfg platform.SessionConfig) bool {
-	return len(cfg.Headers) > 0 || len(cfg.Cookies) > 0 || len(cfg.RenderCookieOrigins) > 0 || cfg.BrowserProfile != nil ||
+	return len(cfg.Headers) > 0 || len(cfg.Cookies) > 0 || len(cfg.RenderCookieOrigins) > 0 || len(cfg.RenderHeaderOrigins) > 0 || cfg.BrowserProfile != nil ||
 		cfg.ProxyURL != "" || cfg.TLS.InsecureSkipVerify || cfg.TLS.CAFile != "" || cfg.TLS.ClientCertFile != ""
 }
 
@@ -257,10 +260,15 @@ func applyMCPTargetSession(sessionConfig *platform.SessionConfig, args map[strin
 	if err != nil {
 		return err
 	}
-	if len(origins) > 0 && strings.TrimSpace(targetURL) == "" {
-		return errors.New("render_cookie_origins requires a target URL origin")
+	headerOrigins, err := stringListArg(args, "render_header_origins")
+	if err != nil {
+		return err
+	}
+	if (len(origins) > 0 || len(headerOrigins) > 0) && strings.TrimSpace(targetURL) == "" {
+		return errors.New("render_cookie_origins and render_header_origins require a target URL origin")
 	}
 	sessionConfig.RenderCookieOrigins = append(sessionConfig.RenderCookieOrigins, origins...)
+	sessionConfig.RenderHeaderOrigins = append(sessionConfig.RenderHeaderOrigins, headerOrigins...)
 	return nil
 }
 
@@ -353,6 +361,10 @@ func sessionToolSchema() map[string]any {
 		"render_cookie_origins": map[string]any{
 			"type": "array", "items": map[string]any{"type": "string"},
 			"description": "Optional exact origins whose cookies are also seeded into the rendered page, for a page that calls a sibling origin during load. Each origin needs a matching cookie in the session. Default: only the target origin.",
+		},
+		"render_header_origins": map[string]any{
+			"type": "array", "items": map[string]any{"type": "string"},
+			"description": "Optional exact origins whose existing session header rules are also applied to rendered sibling requests. The header must already be scoped to that origin in the session file; inline headers are target-only. Default: only target-origin headers.",
 		},
 		"proxy":        map[string]any{"type": "string", "description": "Optional HTTP(S) or SOCKS5 proxy; requires network.policy=any."},
 		"insecure_tls": map[string]any{"type": "boolean", "description": "Explicitly disable TLS certificate verification for this operation."},
