@@ -21,10 +21,12 @@ Questo documento definisce la specifica tecnica e di prodotto di Needle-X come:
 - deterministic-first
 - SLM policy-gated per risoluzione ambiguita'
 
-Obiettivo: trasformare superfici web rumorose in contesto compatto, verificabile e semanticamente coerente per agenti, senza dipendere da matching lessicale come giudice principale del significato.
+Obiettivo: aiutare gli agenti a leggere e a orientarsi nel web attraverso contesto semantico compatto, immagini del rendering e mappe di link, bottoni e input. La mappa permette un click o una compilazione esplicita per richiesta, seguiti da una nuova lettura. L'agente ospite governa ricerca, ragionamento e ogni scelta di azione.
+
+Il contratto visuale e delle azioni è definito in [Visual evidence](docs/wiki/CLI.md#visual-evidence) e [Dialog sessions](docs/wiki/CLI.md#dialog-sessions-act-on-the-map). Il raster e gli estratti di una risposta condividono il rendering. Ogni azione riapre l'URL memorizzato e rinnova la mappa; lo stato DOM transitorio viene azzerato tra chiamate.
 
 Principio di output:
-1. la superficie primaria del prodotto deve essere il contesto compilato compatto
+1. la risposta collega contesto compatto, provenienza e, quando richiesti, cattura visuale, mappa dei controlli ed esito del passo
 2. artifact diagnostici e di audit devono restare disponibili ma espliciti
 3. il runtime non deve costringere agenti o operatori a consumare bundle completi quando basta il contesto finale
 
@@ -36,6 +38,8 @@ Principio di output:
 4. Offrire surface minima ma completa: CLI + MCP.
 5. Supportare escalation modellata solo dove esiste vantaggio benchmark-backed.
 6. Compilare contesto web multilingua sulla base del significato, non della sola coincidenza lessicale.
+7. Restituire immagini annotate e controlli con nomi, tipi e coordinate per orientare l’agente.
+8. Eseguire un passo esplicito su un riferimento della mappa corrente, poi consegnare una nuova osservazione.
 
 ### 2.2 Non-Obiettivi
 1. Non essere un motore di ricerca globale.

@@ -1,109 +1,53 @@
-# Go-To-Market
+# Product presentation
 
-Needle-X is a local-first web context compiler for AI agents.
+Needle-X is a local web harness that helps AI agents read content, see pages and identify the controls for their next step. It brings compact source evidence, annotated page images and a structured control map into the same workflow.
 
-Short version:
-1. smaller packets
-2. proof-carrying output
-3. less cleanup for downstream agents
-4. strong warm-state local retrieval
+## One-line description
 
-## One-Liner
+Help your agent read the web, understand the page and choose its next control.
 
-Turn noisy pages into compact, proof-carrying context.
+## Short presentation
 
-## What We Can Say
+Give Needle-X a URL and an objective. It returns relevant excerpts with source locations and proof references. Ask for visual evidence and it also renders the page, labels links, buttons and inputs, and returns their names, kinds and coordinates. With an explore handle, the agent can choose one mapped control to click or fill, then inspect fresh evidence and a new map.
 
-These claims are benchmark-backed today:
-1. Needle-X is much smaller than extraction-heavy stacks on agent-facing output
-2. Needle-X is the only measured runtime in the live comparison with usable proof-carrying output
-3. Needle-X reduces claim-to-source distance
-4. Needle-X lowers post-processing burden for downstream agents
-5. warm-state `Discovery Memory` is strong on the active local benchmark
+The host agent owns search, reasoning and each action decision. Needle-X runs locally through MCP or the CLI, keeping the page's text, appearance and controls connected to the render that produced them.
 
-Claims that require their own measurement before they are used:
-1. rendered application-data delivery is shipped and covered by tests, but it has no published lane measurement yet; do not turn it into a market claim until it has one
-2. when measured, it must be reported with the same discipline as the seeded lanes: capture completeness (`content_source`, `network_truncated`), latency, and the failure taxonomy
+## What to show first
 
-## Live Advantage Snapshot
+1. A real annotated page with a visible input and button. Explain how each number corresponds to a reference in the returned map.
+2. The same response's text evidence and source references. Explain how an agent checks a claim against the source.
+3. One explicit action on a mapped control, followed by the returned page and refreshed map.
 
-| Metric | Needle-X | Tavily | Jina | Firecrawl |
-| --- | ---: | ---: | ---: | ---: |
-| Avg packet bytes | 4436 | 6975 | 30565 | 72166 |
-| Claim-to-source steps | 1 | 2 | 2 | 2 |
-| Post-processing burden | 0.25 | 1.92 | 1.86 | 2.50 |
-| Proof usability | 1.0 | 0 | 0 | 0 |
+Use the [README demo](../README.md#read-choose-act-inspect) and its actual capture of Selenium's public test form. Keep the captured version and source beside the image.
 
-Read it like this:
-1. Needle-X wins on compactness
-2. Needle-X wins on verification leverage
-3. Needle-X wins on downstream agent ergonomics
+## Three capabilities in one workflow
 
-## Discovery Memory Story
+| Capability | Delivered to the agent | Useful when |
+| --- | --- | --- |
+| Read | Objective-aligned excerpts, source locations and proof references | Comparing and citing sources |
+| Orient | Annotated viewport, full page or region, plus a structured control map | Finding a button, input, link or page section |
+| Act | One explicit click or type request, an action record and a fresh read | Following a link or submitting a search or form |
 
-This is an experimental/internal learning story. The stable agent workflow uses host-agent search followed by `web_read` for every URL selected by the agent.
+Raw downloads, page-aware PDF reads, authenticated sessions and local retrieval memory extend these paths. Their exact contracts belong in the [CLI](wiki/CLI.md) and [MCP references](wiki/MCP-And-Tool-Calling.md).
 
-This is the right way to say it:
-1. first run observes and compiles
-2. later runs reuse local verified evidence
-3. repeated use improves local retrieval without hosted infra
+## Claims and boundaries
 
-Current verified seeded benchmark:
-1. `100/100` selected-url correctness on `seeded-corpus-v2`
-2. `100/100` proof usability
-3. `100/100` runtime success
+Describe the visible behavior directly. The image and excerpts come from the same render. The map names controls and supplies coordinates and references. Click and type are explicit caller choices, and each response gives the agent a new observation to assess.
 
-Guardrail:
-1. seeded-runtime claim only
-2. not a cold-state open-web seedless claim
-3. Discovery Memory warm-state stress is measured separately
+Each action reopens the stored URL. Navigation can carry forward, while transient DOM state such as open menus and unsent field values is reset. A type step with Enter can submit in the same call. The [dialog contract](wiki/CLI.md#dialog-sessions-act-on-the-map) owns the detailed limits.
 
-## What Needle-X Is
+Visual capture and control mapping use rendered page structure and listener evidence. The host agent can inspect the image with its own visual capabilities. Text alignment uses dense embeddings, and the packet reports source coverage and capture degradation. Proof records establish provenance and recorded transformations. Answer adequacy still requires checking the delivered evidence.
 
-1. local-first context compiler
-2. proof-carrying retrieval runtime
-3. semantic web-context layer for agent systems
+## Evaluation in the presentation
 
-## What Needle-X Is Not
+Attach a version, date, sample and metric definition to every number. The October 2026 public-web baseline is retrieval evidence for installed v0.1.43. Control mapping, action success, visual coverage and retention of a task's answer need their own evaluation denominators. [Measured baseline and limits](popular-web-assessment.md) · [Reproduction](../benchmarks/README.md)
 
-1. browser agent
-2. search engine
-3. universal extractor
-4. hosted scraping platform
+The README's public-form walkthrough demonstrates the read/map/action path on a named page. A successful demonstration establishes that case and supplies inspectable artifacts.
 
-## Best Early Users
+## Audience
 
-1. agent builders who need traceable web context
-2. local-first operators who want auditable outputs
-3. teams that care about replay, diff, proof, and debugging
-4. multilingual workflows where surface-form matching is weak
+- Agent builders combining research with navigation on public or authorized pages.
+- Operators who need local artifacts, explicit session scope and inspectable actions.
+- Teams using multilingual source evidence together with page appearance and controls.
 
-## Surface We Can Defend
-
-1. `read`
-2. `query`
-3. `crawl`
-4. `proof`
-5. `replay`
-6. `diff`
-
-Behind that:
-1. deterministic substrate
-2. semantic context alignment
-3. bounded ambiguity solving only when benchmark-backed
-
-## Things We Should Not Say
-
-1. that Needle-X replaces web search
-2. that it solves cold-state seedless discovery
-3. that it is a browser agent
-4. that it has broad market-quality superiority today
-5. that model escalation is broadly superior everywhere
-
-## Release Readiness Check
-
-1. `go test ./... -count=1`
-2. `bash scripts/check_budget.sh .`
-3. README, spec, operator guide, benchmark report, and vademecum aligned
-4. baseline commands run on maintainer machine
-5. public claim remains narrow and benchmark-backed
+[Current public presentation](../README.md) · [Product intent](../idea.md) · [Runtime specification](../spec.md)

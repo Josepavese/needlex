@@ -105,7 +105,7 @@ func tintVisualRect(target *image.RGBA, box image.Rectangle, tint color.RGBA) {
 // drawInputTypeChip names the input type on the right edge, so a reader of the
 // image knows a search box from a checkbox without opening the manifest.
 func drawInputTypeChip(target *image.RGBA, box image.Rectangle, inputType string, required bool, ink color.RGBA) {
-	label := inputType
+	label := strings.ToUpper(inputType)
 	if required {
 		label += "*"
 	}

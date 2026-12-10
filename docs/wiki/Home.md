@@ -1,54 +1,30 @@
 # Needle-X Wiki
 
-Needle-X is a local-first runtime that turns noisy web pages into compact, proof-carrying context for AI agents.
+Needle-X helps AI agents read web content and find their way around pages. Its local runtime pairs compact source evidence with annotated page images and a structured map of links, buttons and inputs. The agent can choose one mapped control to click or fill, then inspect a fresh read and map.
 
-This wiki is the shortest navigation layer for the project.
+## Start with the task
 
-Start here if you want:
-1. a quick orientation
-2. the main commands
-3. the install path
-4. MCP and tool-calling entrypoints
-5. the benchmark story
-6. the installed agent skill and its reference map
+| Task | Entry point | Reference |
+| --- | --- | --- |
+| Read a selected source for an objective | `web_read` / `needlex read` | [Evidence packet](../agent-answer-packet.md) |
+| See the page and locate its controls | `visual` on a read | [Visual evidence](./CLI.md#visual-evidence) |
+| Click or fill one mapped control | `web_act` / `needlex act` | [Dialog sessions](./CLI.md#dialog-sessions-act-on-the-map) |
+| Save original bytes and assets | `web_fetch` / `needlex fetch` | [Raw downloads](./CLI.md#raw-downloads) |
+| Use an authenticated page | `needlex session login` and `--session` | [Navigation sessions](./CLI.md#authenticated-navigation-sessions) |
 
-## Start
+The host agent owns search, source selection, reasoning and each action decision. Needle-X supplies the text, visual evidence and mapped references for that workflow. Actions reopen the stored URL, so transient DOM state is reset between calls. [Current walkthrough and screenshot](../../README.md)
 
-1. [Install](./Install.md)
-2. [CLI](./CLI.md)
-3. [MCP And Tool Calling](./MCP-And-Tool-Calling.md)
-4. [Discovery Memory](./Discovery-Memory.md)
-5. [Benchmarks](./Benchmarks.md)
-6. [Agent skill](../../skills/needlex-web-retrieval/SKILL.md)
+## Setup and contracts
 
-## For an AI Agent
+1. [Install](./Install.md) and run `needlex doctor` to check readiness and the installed skill version.
+2. Read the [agent skill](../../skills/needlex-web-retrieval/SKILL.md) for tool selection, stop conditions and reference links.
+3. Consult the [MCP reference](./MCP-And-Tool-Calling.md) for the complete tool index, arguments and response boundaries.
+4. Use the [CLI reference](./CLI.md) for commands, session setup, configuration and diagnostics.
 
-1. Read the [agent skill](../../skills/needlex-web-retrieval/SKILL.md) first: it
-   maps every MCP and CLI operation, says when to stop and links the exact
-   contract.
-2. Use the [MCP tool reference](./MCP-And-Tool-Calling.md) for arguments,
-   return shapes and the complete eleven-tool index.
-3. Run `needlex doctor` to check that the installed skill version matches the
-   running binary; a stale skill is reported with a refresh command.
+## Evidence and evaluation
 
-## What Needle-X Is
+[Discovery Memory](./Discovery-Memory.md) · [Benchmarks](./Benchmarks.md) · [Public-web assessment](../popular-web-assessment.md)
 
-1. a compact web context compiler
-2. a proof-carrying retrieval layer
-3. a local-first runtime with CLI and MCP surfaces
-4. a reading layer for every URL the host agent chooses to analyze
+## Product and architecture
 
-## What Needle-X Is Not
-
-1. a browser agent
-2. a generic search engine
-3. a raw scraper with no provenance model
-
-## Primary References
-
-1. [README](../../README.md)
-2. [Install Guide](../install.md)
-3. [Operator Guide](../operator-guide.md)
-4. [Tool Calling](../tool-calling.md)
-5. [Benchmark Report](../benchmark-report.md)
-6. [Experimental Specs](../experimental/README.md)
+[README](../../README.md) · [Product intent](../../idea.md) · [Runtime specification](../../spec.md) · [Architecture](../architecture.md) · [Operator guide](../operator-guide.md)

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Needle-X must deliver a full Day 1 runtime without turning into a sprawling codebase. The architecture is therefore constrained before implementation starts.
+Needle-X combines semantic source reading, visual page orientation and explicit steps on mapped controls. CLI and MCP share runtime contracts for content, visual capture, interaction maps and action results. The host agent chooses sources and actions.
 
 ## Runtime Topology
 
@@ -18,6 +18,12 @@ Canonical flow:
 Acquire -> AgentReadableResolve -> Reduce -> RenderIfNeeded -> Segment -> ExtractDet -> SemanticGate -> (+ResolveAmbiguity) -> ChunkRank -> Pack -> Proof -> Trace
 ```
 
+Visual reads add a raster and an interactive map from the same render as the
+text. Explore sessions retain the current URL and map. An explicit act request
+reopens that URL, resolves a mapped target, performs one step and returns fresh
+text, pixels and references. Transient DOM state is reset between requests.
+[Visual and action contracts](wiki/CLI.md#visual-evidence)
+
 ## Current Internal Responsibilities
 
 The runtime has twelve top-level `internal/` areas. Subpackages in `core`
@@ -29,7 +35,7 @@ separate retrieval policies and pure transformations from service orchestration.
 | `core` | Domain types, read/query/crawl orchestration, source resolution, discovery, ranking, and WebIR |
 | `pipeline` | HTTP acquisition, content reduction, and segmentation |
 | `intel` | Dense embeddings, semantic alignment, bounded model tasks, and model adapters |
-| `rendering` | Headless browser execution, CDP, and application-data capture |
+| `rendering` | Headless browser execution, CDP, application-data and visual capture, control maps, and mapped input dispatch |
 | `proof` | Proof artifacts, trace recording, replay, and diff |
 | `store` | Domain validation and persistence rules for traces, proofs, fingerprints, candidates, graphs, genomes, and provider health |
 | `memory` | Semantic discovery memory and its SQLite adapter |

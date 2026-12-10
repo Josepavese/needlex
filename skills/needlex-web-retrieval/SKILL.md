@@ -1,14 +1,14 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.65
-description: Use Needle-X to compile known web URLs into compact proof-backed context after an AI agent obtains candidate URLs with its own search tool. Trigger this skill when a task involves reading one or more URLs, extracting token-efficient evidence, comparing candidate sources, same-site exploration from a verified seed, whether a verdict depends on what the page actually paints, or deciding whether Needle-X is appropriate instead of a browser, raw fetcher, or full DOM dump tool.
+version: v0.1.66
+description: Use Needle-X to read agent-selected URLs, inspect annotated page images and maps of links, buttons and inputs, and perform one explicit mapped click or type step. Trigger for compact source evidence, visual page orientation, locating controls, checking what a page actually paints, same-site exploration from a verified seed, or choosing between evidence reading, raw downloads and browser interaction.
 ---
 
 # Needle-X Web Retrieval
 
 ## Purpose
 
-Use Needle-X to turn web pages selected by the host agent into compact, proof-backed context the agent can act on. The host agent owns search, candidate selection, research breadth, and source comparison. Needle-X owns token-efficient reading and evidence compilation for each URL the agent chooses to analyze.
+Use Needle-X to read web sources and orient the host agent inside pages. A read can return compact source-backed text together with an annotated raster and a structured map of links, buttons and inputs. With an explore handle, the agent can choose one mapped control to click or fill, then inspect a fresh read and map. The host agent owns search, candidate selection, research breadth, synthesis and every action decision.
 
 Needle-X must not impose or suggest a numeric candidate limit. If the agent chooses to analyze one URL or one hundred URLs, use Needle-X for every selected URL as allowed by the host's execution and concurrency controls.
 

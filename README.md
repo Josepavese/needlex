@@ -4,48 +4,84 @@
 [![Build](https://github.com/Josepavese/needlex/actions/workflows/dist.yml/badge.svg)](https://github.com/Josepavese/needlex/actions/workflows/dist.yml)
 [![Installer smoke tests](https://github.com/Josepavese/needlex/actions/workflows/installer-smoke.yml/badge.svg)](https://github.com/Josepavese/needlex/actions/workflows/installer-smoke.yml)
 
-**Needle-X is the evidence layer in an agent’s web research workflow.** Give it a URL and a research objective. It returns a compact packet of relevant excerpts, source locations and proof references that the agent can inspect before citing.
+**Needle-X helps AI agents read the web and find their way around pages.** It pairs compact, source-backed text with annotated page images and a structured map of links, buttons and inputs. An agent can inspect the page, choose a mapped control, take one explicit action and read the result.
 
-The agent owns search, source selection and synthesis. Needle-X runs locally and does the reading through an MCP server or a CLI.
+This local web harness runs through MCP or the CLI. The host agent owns search, reasoning and the choice of each next step. Needle-X supplies evidence, visual orientation and the controls that make that step possible.
 
-![Web research workflow. The host agent searches and selects URLs, Needle-X compiles each selected page against the objective, and the host agent compares evidence and follows its source and proof references.](docs/assets/research-workflow.svg)
+![Needle-X workflow. Read a selected URL, inspect text and a visual control map, choose one mapped click or type action, then inspect the fresh page and map.](docs/assets/research-workflow.svg)
 
 > [!NOTE]
 > **Alpha.** CLI, MCP and output contracts are evolving. Pin a release for integrations that depend on a specific schema.
 
-## Start with one URL
+## See the page and its controls
 
-Already [installed](#install)? Read a source with a concrete question.
+A visual read returns an image of the rendered page, annotated with numbered controls. The same response includes a text map with names, kinds, input types and page coordinates. An agent can use either representation to locate a field, distinguish a button from a link and choose what to do next.
+
+![Actual Needle-X annotated capture of Selenium's public web form. Inputs are amber, the Submit button is green, the return link is blue and the disabled field is gray. Numbered labels connect the image to the control map.](docs/assets/page-orientation.png)
+
+*Captured with v0.1.66 on Selenium's public test form. The image is produced by Needle-X, including the boxes, numbered labels, input types and legend.* [Full-size image](docs/assets/page-orientation.png) · [Test page](https://www.selenium.dev/selenium/web/web-form.html)
+
+| On the image | In the map | What the agent gets |
+| --- | --- | --- |
+| Blue outline | `link` | A destination and a reference to follow |
+| Green outline | `button` | A named button or submit control |
+| Amber outline | `input` | A field, its label, type and filled state |
+| Violet outline | `js` | A control backed by a JavaScript click handler |
+| Gray outline | `disabled` | A control marked unavailable |
+
+The raster and text come from the same render, with the same session and final URL. For long pages, request `visual: "full"` and inspect the returned tiles. Use `region` or a CSS selector to focus a section. [Visual evidence and map contract](docs/wiki/CLI.md#visual-evidence)
+
+## Read, choose, act, inspect
+
+Already [installed](#install)? Try this on the public test form.
+
+```bash
+needlex read https://www.selenium.dev/selenium/web/web-form.html \
+  --objective "Identify the editable fields and the Submit button" \
+  --visual viewport --explore --json > page.json
+```
+
+Open the image at `visual_capture.path` and inspect `visual_capture.interactive.elements`. The response also supplies `explore.id`. This example takes the reference for the field named **Text input** from that returned map, fills it and presses Enter in one call.
+
+```bash
+handle=$(jq -r '.explore.id' page.json)
+field=$(jq -r '.visual_capture.interactive.elements[] |
+  select(.kind == "input" and .name == "Text input") | .ref' page.json)
+
+needlex act "$handle" --type "$field" --text "Needle-X" --enter --json
+```
+
+The test form returns **Received!**. The response records the action and returns fresh page evidence and a new map. A mapped button or link can also be clicked with `needlex act "$handle" --click "$ref" --json`.
+
+Each action request performs one `click` or `type` step. A type step can include Enter to submit a form. Each call reopens the stored URL, so navigation can carry forward while open menus, toggles and other transient DOM state are reset. Choose the next action from the latest map. [Dialog sessions and action limits](docs/wiki/CLI.md#dialog-sessions-act-on-the-map)
+
+## Compile evidence for research
+
+For research, give each selected source a concrete objective. Needle-X aligns content with that objective using multilingual dense embeddings and returns a compact packet of excerpts with source locations and proof references.
 
 ```bash
 needlex read https://ts.sdk.modelcontextprotocol.io/v2/clients/calling \
-  --objective "How does an MCP client discover and invoke tools?" \
-  --json > packet.json
+  --objective "How does an MCP client discover and invoke tools?" --json
 ```
 
-![Historical Needle-X v0.1.45 terminal capture. An excerpt about paginated MCP tool lists is paired with the source Markdown URL, its selector and a proof reference.](docs/assets/cli-evidence.png)
+Read `chunks` alongside the summary. Each chunk can carry `source_url`, `source_selector` and `proof_ref`. Inspect the proof with `web_proof` or `needlex proof` to follow the recorded source span and transformations. Check excerpt coverage and `uncertainty` before citing.
 
-*Historical capture from a live read with v0.1.45. The terminal shows one shortened excerpt and its source and proof fields. For this page, Needle-X used the source’s published Markdown representation.* [Full-size capture](docs/assets/cli-evidence.png) · [Source page](https://ts.sdk.modelcontextprotocol.io/v2/clients/calling)
+For dynamic pages, Needle-X can capture textual application data from fetch/XHR, SSE and WebSockets. The packet reports `content_source`, `network_truncated` and `render_degraded` when rendering is involved. Visual captures report their own completeness and limits in `visual_capture`. Public PDFs with embedded text use local extraction with page references, coverage and a source SHA-256. [Packet contract](docs/agent-answer-packet.md) · [PDF reads](docs/wiki/CLI.md#pdf-document-reads)
 
-## Use it from an agent
+## Connect your agent
 
-Configure a local stdio MCP server with command `needlex` and argument `mcp`. In Codex:
+Configure a local stdio MCP server with command `needlex` and argument `mcp`. In Codex, for example:
 
 ```bash
 codex mcp add needlex -- needlex mcp
 ```
 
-For open-web research, use the host agent’s search tool to find URLs. Give `web_read` each URL you choose to analyze and reuse the same objective across sources you plan to compare. The host agent decides how many URLs to inspect.
-
-The MCP server exposes eleven tools. This is the complete task map; the
-[MCP tool reference](docs/wiki/MCP-And-Tool-Calling.md) gives arguments,
-return shapes and boundaries, and the [CLI reference](docs/wiki/CLI.md) gives
-the matching command detail.
+For open-web research, find URLs with the host agent's search tool and pass each selected URL to `web_read`. Add `visual: "viewport"` and `explore: true` when the task needs the page's appearance or controls. Use the returned handle and reference with `web_act`. The host agent decides research breadth and inspects the result between actions.
 
 | Task | MCP | CLI |
 | --- | --- | --- |
-| Read one selected URL and extract evidence | `web_read` | `needlex read` |
-| Act once on a map returned by `web_read` | `web_act` | `needlex act` |
+| Read evidence, capture the page and map its controls | `web_read` | `needlex read` |
+| Click or fill one control from the current map | `web_act` | `needlex act` |
 | Find the relevant page within a site from a verified seed | `web_query` | `needlex query` |
 | Explore bounded links from a seed | `web_crawl` | `needlex crawl` |
 | Save original HTTP bytes or linked assets | `web_fetch` | `needlex fetch` |
@@ -54,95 +90,33 @@ the matching command detail.
 | Compare two stored traces | `web_diff` | `needlex diff` |
 | Prune local artifacts or embedding cache | `web_prune` | `needlex prune` |
 | Inspect or maintain Discovery Memory | `memory` | `needlex memory` |
-| Diagnostics, value report, maintenance | `analytics` | `needlex analytics` |
-| Create an authenticated navigation session | — (CLI setup) | `needlex session login` |
+| Diagnostics, value report and maintenance | `analytics` | `needlex analytics` |
 
-The [agent skill](skills/needlex-web-retrieval/SKILL.md) is the operating guide
-an AI should read first: it explains when to use each tool, when to stop, and
-which wiki contract or schema to consult for the exact boundary. `needlex
-doctor` reports whether the installed skill matches the running binary.
+The [agent skill](skills/needlex-web-retrieval/SKILL.md) explains tool selection, stop conditions and the reference map. `needlex doctor` reports whether the installed skill matches the running binary. [MCP tool reference](docs/wiki/MCP-And-Tool-Calling.md) · [CLI reference](docs/wiki/CLI.md)
 
-Operator and setup surfaces outside the research loop are `needlex session
-login`, `config`, `logs`, `support bundle`, `doctor`, `prune`, `memory` and
-`analytics`; the [CLI reference](docs/wiki/CLI.md) documents each one and the
-[agent skill](skills/needlex-web-retrieval/SKILL.md) marks which ones must not
-be called during ordinary retrieval.
+## Sources, sessions and original files
 
-## Read the packet
-
-- **Evidence.** Read `chunks` alongside the summary. Each chunk can carry a `source_url`, `source_selector` and `proof_ref`. Pass the proof reference to `web_proof` or `needlex proof` to inspect the source span and its recorded transformations.
-- **Coverage.** Use `uncertainty` and `signals` to decide whether the excerpts cover the question. Needle-X can render pages when needed and include textual payloads from fetch/XHR, SSE and WebSockets within a capture budget. `content_source` distinguishes rendered DOM from DOM plus captured network data. Check `network_truncated` and `render_degraded` before drawing conclusions from missing content. When the delivered chunks cannot stand in for the page body, the packet adds `evidence` (`coverage: title_only|thin|none`) and raises `uncertainty`; `analytics.proof_backed` is provenance, not answer adequacy.
-- **Visual evidence.** Add `--visual viewport|full|region` to `needlex read`, or `visual` to `web_read`, to capture a raster of the page the text came from. The packet adds `visual_capture` with the file path, pixel size, page height, coverage (`complete`, `capped_by`), tiles for tall pages and any degradation. Capture uses the same browser session, cookies and egress policy as the text, so the image and the excerpts describe one render. The image is annotated by default: every control gets a box in its kind color (`link` blue, `button` green, `input` amber, `js` violet, `disabled` gray), a numbered ref and a legend, while `visual_capture.interactive` carries the same map as text with counts, names and page-coordinate rects. `--visual-annotate off` returns a clean image. It is evidence, not OCR: pixels never enter ranking. `--visual-region x,y,width,height` and `--visual-selector CSS` address a section; `--visual-tiles=false` skips tiling. Interaction is a bounded dialog, not automation: `--explore` stores the map and returns a handle, and `needlex act <handle> --click "bottone 1"` (or `--type "campo 2" --text ... --enter`, or MCP `web_act`) performs one mapped step and returns a fresh read with a new map. The map walks open shadow roots and same-origin iframes, marks real click listeners rather than trusting inline attributes, and tints filled inputs with their type. [Visual contract](docs/wiki/CLI.md#visual-evidence) · [Dialog contract](docs/wiki/CLI.md#dialog-sessions-act-on-the-map)
-- **Documents.** Public PDFs with embedded text are read directly. Their packet adds `document_extraction` (`schema: needlex.document.read.v1`) with `raw_sha256`, byte count, page counts, coverage, truncation and limits; chunks carry page ranges and proof spans carry a page. The extraction is static and local: no OCR, no system `pdftotext`, and no browser launch for PDFs. `render=required` is not applicable to PDFs. Scanned/image-only documents report `document_no_text` and require separate OCR tooling. [PDF contract](docs/wiki/CLI.md#pdf-document-reads)
-- **Audit.** Use `trace_id` from the CLI, or `trace_path`, `proof_path` and `fingerprint_path` from MCP, to inspect the recorded run. The compact packet is the default. `web_read`/`web_query` accept `include_diagnostics: true` when you need the full `document`, `document_extraction` for PDFs, `web_ir`, `result_pack`, `agent_context` and `plan`; CLI `--json-mode full` exposes the same detail.
-
-Needle-X uses multilingual dense embeddings to align page content with the objective. The runtime stores proofs, traces and reusable retrieval state locally. [Packet contract](docs/agent-answer-packet.md) · [Discovery memory](docs/wiki/Discovery-Memory.md)
-
-## Get the original bytes
-
-Use `web_fetch` or `needlex fetch` when the task needs the original HTML or a binary file. With `--assets`, the CLI also saves directly linked stylesheets, scripts, images, fonts, media, icons, manifests and other binary assets from the page’s origin. Use `--asset-origin` to include a trusted CDN. The MCP equivalents are `assets` and `asset_origins`.
-
-```bash
-needlex fetch https://example.com/ --assets --out-dir ./page-source
-```
-
-Both interfaces return a versioned receipt (`schema: needlex.fetch.receipt.v1`) with file paths, HTTP metadata and `sha256` for every saved file. [Raw download reference](docs/wiki/CLI.md#raw-downloads) · [Receipt schema](schemas/needlex-fetch-receipt.v1.json)
-
-For authenticated pages and private APIs, point `--session` or `NEEDLEX_SESSION` at a navigation-session file, or pass `--header`/`--cookie` for the target origin. `needlex session login --credentials-file PATH` performs a plain username/password login in headless Chromium, with the username and password on two lines of a private file and no password on the command line; add repeatable `--render-cookie-origin ORIGIN` to establish sibling cookies such as an authenticated API in the same session. MFA, passkey and captcha are deliberately not automated; the automated path reports them as explicit failures, so rerun guided login without `--credentials-file` for those challenges. Bearer/API-key headers, cookies and URL `user:password@` credentials are scoped to their authorized origin or domain and are removed on cross-origin redirects. If the page calls one exact sibling origin during load, add `--render-cookie-origin https://api.example.com` and/or `--render-header-origin https://api.example.com` (or `render_cookie_origins` / `render_header_origins` in the session file) to reuse that origin's cookies or existing header rules. These are separate per-origin opt-ins for rendered reads (`read`, `query`, `crawl`, `act`), not for HTTP-only `fetch`; inline `--header` remains target-only, so a sibling header must be defined in the session file. A custom proxy and TLS client settings apply to the whole acquisition operation, not only to the target origin. [Navigation sessions](docs/wiki/CLI.md#authenticated-navigation-sessions)
-
-For a plain username/password provider, create the session once with a private
-two-line credentials file, then reuse the session:
-
-```bash
-chmod 600 "$HOME/.config/needlex/login.txt"
-printf '%s\n%s\n' "$LOGIN_USER" "$LOGIN_PASSWORD" > "$HOME/.config/needlex/login.txt"
-
-needlex session login \
-  --profile "$HOME/.local/share/needlex/browser-login" \
-  --url "https://app.example.com/" \
-  --session "$HOME/.config/needlex/app.json" \
-  --credentials-file "$HOME/.config/needlex/login.txt" \
-  --render-cookie-origin "https://api.example.com"
-
-needlex read "https://app.example.com/dashboard" \
-  --session "$HOME/.config/needlex/app.json" --render required --json
-```
-
-Guided login is the fallback for MFA, passkey, captcha or a non-standard form;
-the automated path deliberately refuses those challenges instead of guessing.
-
-## Shared and restricted environments
-
-By default Needle-X keeps its historical network behavior (`network.policy: any`). On a shared or untrusted host, set the optional public-only policy to keep acquisition and browser traffic on publicly routable destinations:
-
-```bash
-NEEDLEX_NETWORK_POLICY=public needlex read https://example.com/ --objective "..."
-```
-
-The policy covers HTTP acquisition, downloads and linked assets, redirects, meta-refresh and the browser’s autonomous requests (subresources, fetch/XHR, SSE, WebSocket). DNS answers are all validated and the validated address is dialed, so a second resolution cannot rebind the connection. Private, loopback, link-local, CGNAT and reserved destinations are rejected with a recognizable `ErrEgressDenied` error and no less-protected fallback. Explicit technical endpoints such as the local embedding service are not reachable through the policy and stay outside it. Configure it as top-level `{"network":{"policy":"public"}}` in the PAL config, or with `NEEDLEX_NETWORK_POLICY`.
+- **Original bytes.** `web_fetch` and `needlex fetch` save HTML or binary responses. Optional linked-asset downloads include stylesheets, scripts, images, fonts and media. Both return a versioned receipt with paths, HTTP metadata and a SHA-256 for each file. [Raw download contract](docs/wiki/CLI.md#raw-downloads)
+- **Authenticated pages.** Create a navigation session with `needlex session login`, then pass `--session` to reads and actions. Credentials and sibling origins follow explicit scope rules. Guided login supports providers that require human steps. [Session setup and boundaries](docs/wiki/CLI.md#authenticated-navigation-sessions)
+- **Local state.** Proofs, traces, captures and reusable retrieval state live on the host. `config`, `logs`, `support bundle`, `doctor`, `memory` and `analytics` expose setup and diagnostics. [CLI reference](docs/wiki/CLI.md) · [Discovery Memory](docs/wiki/Discovery-Memory.md)
+- **Network scope.** Shared hosts can opt into `network.policy: public` to restrict acquisition and browser requests to public destinations. [Network policy](docs/wiki/Install.md#network-policy)
 
 ## Install
 
-Install the user-local binary on Linux or macOS:
+Linux and macOS:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Josepavese/needlex/main/install/install.sh | bash
 ```
 
-On Windows:
+Windows:
 
 ```powershell
 irm https://raw.githubusercontent.com/Josepavese/needlex/main/install/install.ps1 | iex
 ```
 
-The installer sets up the local embedding runtime and headless browser. Run `needlex doctor` to check readiness. [Installation and configuration](docs/wiki/Install.md)
+The installer prepares the local embedding runtime and headless browser. Run `needlex doctor` to check readiness, and reconnect the MCP server after updating so the client discovers the current tools. [Installation and configuration](docs/wiki/Install.md)
 
 ## Evaluation
 
-The October 2026 installed-MCP baseline on v0.1.43 returned nonempty packets with mapped proofs for **818 of 1,000 selected public URLs**. Of those, **762** had complete capture by the run’s diagnostics. A separate 60-question panel measured retention of source markers. The report records the sample, failures and limits of each measurement. [Public-web assessment](docs/popular-web-assessment.md) · [Benchmark protocols and reproduction](benchmarks/README.md)
-
-## License
-
-Needle-X is released under the MIT License (see [LICENSE](LICENSE)); copyright (c) 2026 Josè Pavese. The declaration covers this repository and native release artifacts from **v0.1.47 onward**. Every native archive ships `LICENSE` and `THIRD_PARTY_NOTICES.txt` with the binary, and release builds reject an archive that is missing them. Earlier tags through v0.1.46 were published without license material and should not be redistributed.
-
-The binary links third-party Go modules under MIT, BSD, Apache-2.0 and ISC-compatible terms; their notices are reproduced in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Redistributors must preserve both files and comply with the included terms. No trademark rights are granted. [Licensing and redistribution](docs/licensing.md)
+The October 2026 installed-MCP baseline on v0.1.43 returned nonempty packets with mapped proofs for **818 of 1,000 selected public URLs**. Of those, **762** had complete capture by the run's diagnostics. A separate 60-question panel measured retention of source markers. These measurements cover the retrieval path on that version. The visual map and dialog examples above were exercised separately on the public test form. [Public-web assessment](docs/popular-web-assessment.md) · [Benchmark protocols](benchmarks/README.md)

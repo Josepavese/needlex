@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -310,5 +311,32 @@ func TestPrepareInteractiveDowngradesDestinationlessLinks(t *testing.T) {
 	}
 	if kinds["Docs"] != visualKindLink {
 		t.Fatalf("real link kind = %q", kinds["Docs"])
+	}
+}
+
+func TestInputTypeChipsRenderSupportedLetters(t *testing.T) {
+	for _, inputType := range []string{"text", "password", "search", "select"} {
+		t.Run(inputType, func(t *testing.T) {
+			box := image.Rect(0, 0, 240, 40)
+			actual := image.NewRGBA(box)
+			expected := image.NewRGBA(box)
+			ink := color.RGBA{R: 224, G: 147, B: 11, A: 255}
+			drawInputTypeChip(actual, box, inputType, true, ink)
+			drawInputTypeChip(expected, box, strings.ToUpper(inputType), true, ink)
+			if !bytes.Equal(actual.Pix, expected.Pix) {
+				t.Fatal("lowercase HTML input type rendered with missing glyphs")
+			}
+		})
+	}
+}
+
+func TestVisualRequiredMarkerIsDistinctFromUnknownGlyph(t *testing.T) {
+	required := image.NewRGBA(image.Rect(0, 0, 5, 7))
+	unknown := image.NewRGBA(required.Bounds())
+	ink := color.RGBA{A: 255}
+	drawVisualText(required, 0, 0, "*", ink, 1)
+	drawVisualText(unknown, 0, 0, "?", ink, 1)
+	if bytes.Equal(required.Pix, unknown.Pix) {
+		t.Fatal("required input marker rendered as an unknown glyph")
 	}
 }
