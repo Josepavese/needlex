@@ -29,7 +29,7 @@ A visual read returns an image of the rendered page, annotated with numbered con
 | Violet outline | `js` | A control backed by a JavaScript click handler |
 | Gray outline | `disabled` | A control marked unavailable |
 
-The raster and text come from the same render, with the same session and final URL. For long pages, request `visual: "full"` and inspect the returned tiles. Use `region` or a CSS selector to focus a section. [Visual evidence and map contract](docs/wiki/CLI.md#visual-evidence)
+The raster and text come from the same render, with the same session and final URL. For long pages, request `visual: "full"` and inspect the returned tiles. Use `region` or a CSS selector to focus a section. When the page paints late — a delayed video hero, a spinner replaced by content — `visual_ready` waits for the element that names the painted state and reports an explicit unready result if its deadline expires. [Visual evidence and map contract](docs/wiki/CLI.md#visual-evidence)
 
 ## Read, choose, act, inspect
 
