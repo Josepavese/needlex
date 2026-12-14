@@ -257,14 +257,15 @@ compact packet then carries `visual_capture` next to the excerpts:
 2. `visual` forces a render and is rejected with `render: "off"`, because a raster only exists after the page is painted
 3. `complete: false` plus `capped_by` reports coverage cut by `render.visual.max_pixels` or `render.visual.max_height`; `page_height` reports the full page height
 4. `visual_ready` is an opt-in paint-readiness gate: a CSS selector that must match at least one painted element (non-empty box, visible computed style) before the raster is taken, for pages that paint late (a delayed video hero, a hydration layer, a spinner replaced by content). The wait is bounded by `visual_ready_timeout_ms` (default `render.visual.ready_timeout_ms`, 10000) and by the render deadline; on expiry the frame is still returned but `visual_capture.readiness` reports `satisfied: false` with `reason` (`satisfied`, `deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms`, `waited_ms` and `matches`, and the capture is marked `degraded` with `readiness: <reason>`. `complete` stays a geometry field, so `readiness` is what says whether the frame shows what the page finally painted
-5. `degraded`/`degrade_reason` reports a downgraded artifact, and `error` reports a capture that could not happen while the text read still succeeded
-6. `tiles` are the readable artifact for a tall page
-7. `visual_annotate` is `elements` (default) or `off`: `elements` draws a box in the kind color, a numbered ref and a legend band, while `off` returns a clean image and no map
-8. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a real click/pointer listener or a `javascript:` href, and a `role=link` or `href="#"` control with no destination is reported as `js`
-9. `visual_capture.interactive` carries the same map as text: `total`, `captured`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `label`, `placeholder`, `required`, `filled`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json` (up to 2,000 controls, `collection_limit`; its own `truncated` reports that bound)
-10. `ref` is valid for one capture; `key` is a stable hash of the DOM path for correlating captures; `body_height` is the page area while `height` includes the legend band
-11. the map walks open shadow roots and same-origin iframes, and input boxes are tinted when filled with the input type printed at their right edge
-12. capture is evidence only: no OCR, no ranking input, and no clicking or typing while the map is built
+5. `viewport_width`/`viewport_height` (1-4096 CSS pixels, both together) pin the layout viewport before navigation, so responsive breakpoints render at the requested size for mobile-versus-desktop comparisons; the receipt's `viewport_width`/`viewport_height` report the effective viewport that validated the comparison. They require a capture mode
+6. `degraded`/`degrade_reason` reports a downgraded artifact, and `error` reports a capture that could not happen while the text read still succeeded
+7. `tiles` are the readable artifact for a tall page
+8. `visual_annotate` is `elements` (default) or `off`: `elements` draws a box in the kind color, a numbered ref and a legend band, while `off` returns a clean image and no map
+9. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a real click/pointer listener or a `javascript:` href, and a `role=link` or `href="#"` control with no destination is reported as `js`
+10. `visual_capture.interactive` carries the same map as text: `total`, `captured`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `label`, `placeholder`, `required`, `filled`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json` (up to 2,000 controls, `collection_limit`; its own `truncated` reports that bound)
+11. `ref` is valid for one capture; `key` is a stable hash of the DOM path for correlating captures; `body_height` is the page area while `height` includes the legend band
+12. the map walks open shadow roots and same-origin iframes, and input boxes are tinted when filled with the input type printed at their right edge
+13. capture is evidence only: no OCR, no ranking input, and no clicking or typing while the map is built
 
 `web_read` with `explore: true` starts a dialog session instead of ending at
 the map:

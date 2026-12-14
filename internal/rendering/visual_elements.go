@@ -374,3 +374,18 @@ func writeInteractiveManifest(dir string, interactive *VisualInteractive) (strin
 	}
 	return platform.WriteCaptureArtifact(dir, "interactive.json", append(data, '\n'))
 }
+
+// captureInteractive reads the actionable map. A failure is reported in the
+// manifest; the capture itself can still be produced without annotations.
+func (r chromiumRenderer) captureInteractive(ctx context.Context, cdp *cdpClient, sessionID string, visual VisualRequest, clip *VisualRect) *VisualInteractive {
+	collectCtx, cancel := context.WithTimeout(ctx, visualCaptureBudget)
+	defer cancel()
+	result, err := collectVisualElements(collectCtx, cdp, sessionID, visual.MaxElements, clip)
+	if err != nil {
+		return &VisualInteractive{
+			Error:  "interactive map unavailable: " + err.Error(),
+			Legend: interactiveLegend(),
+		}
+	}
+	return prepareInteractive(result, clip, visual.MaxElements)
+}

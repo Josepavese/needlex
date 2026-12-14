@@ -88,6 +88,11 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 		"maxResourceBufferSize": req.NetworkResourceMaxBytes,
 	})
 	_, _ = cdp.command(ctx, sessionID, "Page.enable", map[string]any{})
+	// The viewport must be pinned before navigation: a responsive breakpoint
+	// is decided during the first layout, not after it.
+	if err := applyVisualViewport(ctx, cdp, sessionID, req.Visual); err != nil {
+		return Page{}, err
+	}
 	interceptHeaders := req.Session != nil && req.Session.HasHeaders()
 	interceptor.sessionID = sessionID
 	if interceptHeaders {
@@ -170,4 +175,23 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 		Visual:           visual,
 		Action:           action,
 	}, nil
+}
+
+// applyVisualViewport pins the CSS viewport before navigation, so responsive
+// breakpoints lay out at the requested size instead of being cropped after the
+// fact. Zero dimensions keep the browser default; the capture manifest reports
+// the effective viewport that measureVisualPage reads back from the layout.
+func applyVisualViewport(ctx context.Context, cdp *cdpClient, sessionID string, visual VisualRequest) error {
+	if visual.ViewportWidth == 0 && visual.ViewportHeight == 0 {
+		return nil
+	}
+	if _, err := cdp.command(ctx, sessionID, "Emulation.setDeviceMetricsOverride", map[string]any{
+		"width":             visual.ViewportWidth,
+		"height":            visual.ViewportHeight,
+		"deviceScaleFactor": 1,
+		"mobile":            false,
+	}); err != nil {
+		return fmt.Errorf("set render viewport: %w", err)
+	}
+	return nil
 }

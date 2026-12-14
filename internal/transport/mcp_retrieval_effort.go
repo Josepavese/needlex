@@ -127,3 +127,17 @@ func visualReadyTimeoutSchema() map[string]any {
 		"description": "Readiness wait deadline in milliseconds for visual_ready (default render.visual.ready_timeout_ms = 10000). The remaining render deadline always caps the wait; visual_capture.readiness reports the effective deadline_ms and waited_ms. Requires visual_ready.",
 	}
 }
+
+func visualViewportSchema(dimension string) map[string]any {
+	return map[string]any{
+		"type":        "integer",
+		"description": "Pin the render's CSS viewport " + dimension + " in pixels (1-4096). Applied before navigation and layout, so responsive breakpoints render at the requested size instead of being cropped after the fact — use it for mobile-versus-desktop visual comparisons. Must be set together with viewport_" + oppositeVisualViewportDimension(dimension) + "; requires visual. The receipt's viewport_width/viewport_height report the effective layout viewport, so a comparison can be validated against what actually rendered.",
+	}
+}
+
+func oppositeVisualViewportDimension(dimension string) string {
+	if dimension == "width" {
+		return "height"
+	}
+	return "width"
+}

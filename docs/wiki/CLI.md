@@ -174,6 +174,14 @@ is bounded by `--visual-ready-timeout` (milliseconds, default
 deadline; it never blocks unbounded. On expiry the frame is still returned,
 explicitly unready. Both flags require a capture mode.
 
+`--viewport-width` and `--viewport-height` (1-4096 CSS pixels, set together)
+pin the layout viewport before navigation, so responsive breakpoints render
+at the requested size instead of being cropped after the fact. They exist for
+mobile-versus-desktop visual comparisons; a region rectangle cannot exercise
+a breakpoint because it crops after layout. The manifest reports the
+effective `viewport_width`/`viewport_height`, so a comparison can be
+validated against what actually rendered. These flags require a capture mode.
+
 The compact packet adds a manifest beside the excerpts:
 
 ```json
@@ -190,10 +198,11 @@ The compact packet adds a manifest beside the excerpts:
 Read the manifest before trusting the image:
 
 1. `complete: false` means coverage stopped short; `capped_by` names the binding limit (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the real page height
-2. `degraded` with `degrade_reason` reports a downgraded artifact, such as `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it
-3. `readiness`, present only with `--visual-ready`, reports the bounded paint wait: `satisfied`, `reason` (`satisfied`, `deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms`, `waited_ms` and `matches`. `complete` describes capture geometry only, so this is the field that says whether the frame shows what the page finally painted; on expiry `degraded` is also set with `readiness: <reason>`
-4. `error` reports a capture that could not happen at all, for example a non-HTML surface, a disabled policy, or a selector that matched nothing; the text read still succeeds
-5. `tiles` are the readable artifact for a tall page: a multi-megapixel image is downscaled by vision consumers until body text stops being legible
+2. `viewport_width`/`viewport_height` report the effective layout viewport the frame was rendered in, which is what validates a pinned responsive comparison (`--viewport-width`/`--viewport-height`)
+3. `degraded` with `degrade_reason` reports a downgraded artifact, such as `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it
+4. `readiness`, present only with `--visual-ready`, reports the bounded paint wait: `satisfied`, `reason` (`satisfied`, `deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms`, `waited_ms` and `matches`. `complete` describes capture geometry only, so this is the field that says whether the frame shows what the page finally painted; on expiry `degraded` is also set with `readiness: <reason>`
+5. `error` reports a capture that could not happen at all, for example a non-HTML surface, a disabled policy, or a selector that matched nothing; the text read still succeeds
+6. `tiles` are the readable artifact for a tall page: a multi-megapixel image is downscaled by vision consumers until body text stops being legible
 
 ### Interactive map
 

@@ -18,14 +18,20 @@ import (
 
 // visualFlags owns the CLI flag surface for capture.
 type visualFlags struct {
-	mode         string
-	region       string
-	selector     string
-	annotate     string
-	tiles        bool
-	ready        string
-	readyTimeout int64
+	mode           string
+	region         string
+	selector       string
+	annotate       string
+	tiles          bool
+	ready          string
+	readyTimeout   int64
+	viewportWidth  int
+	viewportHeight int
 }
+
+// visualViewportMax bounds a caller-pinned CSS viewport. It is a layout
+// dimension, so the capture pixel budget still applies on top of it.
+const visualViewportMax = 4096
 
 func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
 	flags := &visualFlags{}
@@ -36,11 +42,13 @@ func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
 	fs.BoolVar(&flags.tiles, "visual-tiles", true, "split a tall full-page capture into readable tiles")
 	fs.StringVar(&flags.ready, "visual-ready", "", "opt-in paint-readiness: capture only after this CSS selector matches a painted element; on deadline expiry the capture is returned explicitly unready (requires --visual)")
 	fs.Int64Var(&flags.readyTimeout, "visual-ready-timeout", 0, "readiness wait deadline in milliseconds (default render.visual.ready_timeout_ms; the render deadline always caps it)")
+	fs.IntVar(&flags.viewportWidth, "viewport-width", 0, "pin the render's CSS viewport width in pixels (1-4096, requires --visual and --viewport-height); applied before layout so responsive breakpoints are exercised")
+	fs.IntVar(&flags.viewportHeight, "viewport-height", 0, "pin the render's CSS viewport height in pixels (1-4096, requires --visual and --viewport-width)")
 	return flags
 }
 
 func (f *visualFlags) options(renderMode string) visualOptions {
-	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout}
+	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout, ViewportWidth: f.viewportWidth, ViewportHeight: f.viewportHeight}
 }
 
 // visualOptions is the raw caller input shared by the CLI and MCP surfaces.
@@ -53,6 +61,8 @@ type visualOptions struct {
 	Tiles          *bool
 	Ready          string
 	ReadyTimeoutMS int64
+	ViewportWidth  int
+	ViewportHeight int
 }
 
 // visualRequest validates caller input and fixes the artifact destination. One
@@ -90,6 +100,17 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 	if options.ReadyTimeoutMS < 0 {
 		return rendering.VisualRequest{}, fmt.Errorf("visual_ready_timeout_ms must be positive")
 	}
+	viewportWidth := options.ViewportWidth
+	viewportHeight := options.ViewportHeight
+	if (viewportWidth == 0) != (viewportHeight == 0) {
+		return rendering.VisualRequest{}, fmt.Errorf("viewport_width and viewport_height must be set together")
+	}
+	if viewportWidth < 0 || viewportHeight < 0 || viewportWidth > visualViewportMax || viewportHeight > visualViewportMax {
+		return rendering.VisualRequest{}, fmt.Errorf("viewport_width and viewport_height must be between 1 and %d CSS pixels", visualViewportMax)
+	}
+	if viewportWidth > 0 && mode == rendering.VisualOff {
+		return rendering.VisualRequest{}, fmt.Errorf("viewport_width and viewport_height require visual=viewport, full, or region; the capture receipt reports the effective viewport")
+	}
 	if mode == rendering.VisualOff {
 		return rendering.VisualRequest{}, nil
 	}
@@ -105,6 +126,8 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 		Annotate:       annotate,
 		Tiles:          mode != rendering.VisualViewport,
 		ReadyCondition: ready,
+		ViewportWidth:  viewportWidth,
+		ViewportHeight: viewportHeight,
 	}
 	if options.ReadyTimeoutMS > 0 {
 		request.ReadyTimeout = time.Duration(options.ReadyTimeoutMS) * time.Millisecond
@@ -178,6 +201,12 @@ func visualRequestFromMCP(args map[string]any, cfg config.Config, stateRoot, tar
 	if readyTimeout, ok := intArg(args, "visual_ready_timeout_ms"); ok {
 		options.ReadyTimeoutMS = int64(readyTimeout)
 	}
+	if viewportWidth, ok := intArg(args, "viewport_width"); ok {
+		options.ViewportWidth = viewportWidth
+	}
+	if viewportHeight, ok := intArg(args, "viewport_height"); ok {
+		options.ViewportHeight = viewportHeight
+	}
 	return visualRequest(options, cfg, stateRoot, targetURL)
 }
 
@@ -192,6 +221,9 @@ func renderVisualText(w io.Writer, visual *rendering.VisualCapture) {
 		return
 	}
 	fmt.Fprintf(w, "Visual: %s %dx%d %s", visual.Mode, visual.Width, visual.Height, humanByteSize(visual.Bytes))
+	if visual.ViewportWidth > 0 && (visual.ViewportWidth != visual.Width || visual.ViewportHeight != visual.Height) {
+		fmt.Fprintf(w, " viewport=%dx%d", visual.ViewportWidth, visual.ViewportHeight)
+	}
 	if visual.Complete {
 		fmt.Fprint(w, " complete")
 	} else if visual.CappedBy != "" {

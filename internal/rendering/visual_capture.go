@@ -59,6 +59,12 @@ type VisualRequest struct {
 	// ReadyTimeout bounds that wait; zero resolves from the configured visual
 	// policy. The remaining render deadline always wins.
 	ReadyTimeout time.Duration
+	// ViewportWidth and ViewportHeight pin the CSS viewport the page is laid
+	// out in before navigation, so responsive breakpoints are exercised at
+	// the requested size instead of cropped after layout. Zero keeps the
+	// browser default; both are required together.
+	ViewportWidth  int
+	ViewportHeight int
 
 	MaxPixels   int64
 	MaxHeight   int
@@ -79,28 +85,30 @@ type VisualRect struct {
 // VisualCapture is the manifest of one capture. It is the contract an agent
 // reads instead of guessing from a file path.
 type VisualCapture struct {
-	Mode          string             `json:"mode"`
-	Capture       string             `json:"capture"`
-	Path          string             `json:"path,omitempty"`
-	Format        string             `json:"format,omitempty"`
-	Bytes         int64              `json:"bytes,omitempty"`
-	Width         int                `json:"width,omitempty"`
-	Height        int                `json:"height,omitempty"`
-	BodyHeight    int                `json:"body_height,omitempty"`
-	PageWidth     float64            `json:"page_width,omitempty"`
-	PageHeight    float64            `json:"page_height,omitempty"`
-	Region        *VisualRect        `json:"region,omitempty"`
-	Tiles         []VisualTile       `json:"tiles,omitempty"`
-	Interactive   *VisualInteractive `json:"interactive,omitempty"`
-	Annotated     bool               `json:"annotated,omitempty"`
-	Complete      bool               `json:"complete"`
-	Readiness     *VisualReadiness   `json:"readiness,omitempty"`
-	CappedBy      string             `json:"capped_by,omitempty"`
-	LazyTriggered bool               `json:"lazy_triggered,omitempty"`
-	Degraded      bool               `json:"degraded,omitempty"`
-	DegradeReason string             `json:"degrade_reason,omitempty"`
-	Error         string             `json:"error,omitempty"`
-	CapturedAt    time.Time          `json:"captured_at"`
+	Mode           string             `json:"mode"`
+	Capture        string             `json:"capture"`
+	Path           string             `json:"path,omitempty"`
+	Format         string             `json:"format,omitempty"`
+	Bytes          int64              `json:"bytes,omitempty"`
+	Width          int                `json:"width,omitempty"`
+	Height         int                `json:"height,omitempty"`
+	ViewportWidth  int                `json:"viewport_width,omitempty"`
+	ViewportHeight int                `json:"viewport_height,omitempty"`
+	BodyHeight     int                `json:"body_height,omitempty"`
+	PageWidth      float64            `json:"page_width,omitempty"`
+	PageHeight     float64            `json:"page_height,omitempty"`
+	Region         *VisualRect        `json:"region,omitempty"`
+	Tiles          []VisualTile       `json:"tiles,omitempty"`
+	Interactive    *VisualInteractive `json:"interactive,omitempty"`
+	Annotated      bool               `json:"annotated,omitempty"`
+	Complete       bool               `json:"complete"`
+	Readiness      *VisualReadiness   `json:"readiness,omitempty"`
+	CappedBy       string             `json:"capped_by,omitempty"`
+	LazyTriggered  bool               `json:"lazy_triggered,omitempty"`
+	Degraded       bool               `json:"degraded,omitempty"`
+	DegradeReason  string             `json:"degrade_reason,omitempty"`
+	Error          string             `json:"error,omitempty"`
+	CapturedAt     time.Time          `json:"captured_at"`
 }
 
 // VisualTile is a readable slice of a tall capture. Tiles exist because a
@@ -160,6 +168,8 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 	}
 	capture.PageWidth = metrics.PageWidth
 	capture.PageHeight = metrics.PageHeight
+	capture.ViewportWidth = int(metrics.ViewportWidth)
+	capture.ViewportHeight = int(metrics.ViewportHeight)
 	capture.Capture = visualCaptureName(visual.Mode)
 
 	if visual.Mode == VisualFull {
@@ -276,19 +286,4 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 		capture.Tiles = tiles
 	}
 	return capture
-}
-
-// captureInteractive reads the actionable map. A failure is reported in the
-// manifest; the capture itself can still be produced without annotations.
-func (r chromiumRenderer) captureInteractive(ctx context.Context, cdp *cdpClient, sessionID string, visual VisualRequest, clip *VisualRect) *VisualInteractive {
-	collectCtx, cancel := context.WithTimeout(ctx, visualCaptureBudget)
-	defer cancel()
-	result, err := collectVisualElements(collectCtx, cdp, sessionID, visual.MaxElements, clip)
-	if err != nil {
-		return &VisualInteractive{
-			Error:  "interactive map unavailable: " + err.Error(),
-			Legend: interactiveLegend(),
-		}
-	}
-	return prepareInteractive(result, clip, visual.MaxElements)
 }

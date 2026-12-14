@@ -373,7 +373,7 @@
       "type": "function",
       "function": {
         "name": "web_read",
-        "description": "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation; by default the image is annotated with an interactive map (boxes colored by action kind, numbered refs, legend) and visual_capture.interactive lists every control with ref, kind, name, href and rect so a text-only agent gets the same map. Set visual_ready to a CSS selector when the page paints late: the capture waits, within visual_ready_timeout_ms and the render deadline, until that selector matches a painted element, and visual_capture.readiness reports satisfied, reason, deadline_ms and waited_ms — an expired wait returns the frame explicitly unready instead of silently showing the loading state. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
+        "description": "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation; by default the image is annotated with an interactive map (boxes colored by action kind, numbered refs, legend) and visual_capture.interactive lists every control with ref, kind, name, href and rect so a text-only agent gets the same map. Set visual_ready to a CSS selector when the page paints late: the capture waits, within visual_ready_timeout_ms and the render deadline, until that selector matches a painted element, and visual_capture.readiness reports satisfied, reason, deadline_ms and waited_ms — an expired wait returns the frame explicitly unready instead of silently showing the loading state. Set viewport_width/viewport_height (1-4096 CSS px, both together) to pin the layout viewport before navigation, so responsive breakpoints render at the requested size for mobile-versus-desktop comparisons; the receipt reports the effective viewport. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
         "parameters": {
           "additionalProperties": false,
           "examples": [
@@ -398,6 +398,13 @@
               "visual": "viewport",
               "visual_ready": "#hero-content",
               "visual_ready_timeout_ms": 8000
+            },
+            {
+              "objective": "Compare the mobile layout at a phone breakpoint",
+              "url": "https://example.com",
+              "viewport_height": 844,
+              "viewport_width": 390,
+              "visual": "viewport"
             },
             {
               "objective": "Capture the whole documentation page and read it in tiles",
@@ -571,6 +578,14 @@
             },
             "user_agent": {
               "type": "string"
+            },
+            "viewport_height": {
+              "description": "Pin the render's CSS viewport height in pixels (1-4096). Applied before navigation and layout, so responsive breakpoints render at the requested size instead of being cropped after the fact — use it for mobile-versus-desktop visual comparisons. Must be set together with viewport_width; requires visual. The receipt's viewport_width/viewport_height report the effective layout viewport, so a comparison can be validated against what actually rendered.",
+              "type": "integer"
+            },
+            "viewport_width": {
+              "description": "Pin the render's CSS viewport width in pixels (1-4096). Applied before navigation and layout, so responsive breakpoints render at the requested size instead of being cropped after the fact — use it for mobile-versus-desktop visual comparisons. Must be set together with viewport_height; requires visual. The receipt's viewport_width/viewport_height report the effective layout viewport, so a comparison can be validated against what actually rendered.",
+              "type": "integer"
             },
             "visual": {
               "default": "off",

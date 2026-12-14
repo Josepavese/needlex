@@ -25,6 +25,8 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 		tiles          bool
 		ready          string
 		readyTimeoutMS int64
+		viewportWidth  int
+		viewportHeight int
 	}{
 		{
 			name:  "full page",
@@ -65,6 +67,15 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			ready:          "#hero-content",
 			readyTimeoutMS: 1500,
 		},
+		{
+			name:           "pinned responsive viewport",
+			cli:            []string{"--visual", "viewport", "--viewport-width", "390", "--viewport-height", "844"},
+			mcp:            map[string]any{"visual": "viewport", "viewport_width": 390, "viewport_height": 844},
+			mode:           rendering.VisualViewport,
+			tiles:          false,
+			viewportWidth:  390,
+			viewportHeight: 844,
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -95,6 +106,9 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			if seen.Visual.ReadyTimeout.Milliseconds() != testCase.readyTimeoutMS {
 				t.Fatalf("CLI visual ready timeout = %v, want %dms", seen.Visual.ReadyTimeout, testCase.readyTimeoutMS)
 			}
+			if seen.Visual.ViewportWidth != testCase.viewportWidth || seen.Visual.ViewportHeight != testCase.viewportHeight {
+				t.Fatalf("CLI visual viewport = %dx%d, want %dx%d", seen.Visual.ViewportWidth, seen.Visual.ViewportHeight, testCase.viewportWidth, testCase.viewportHeight)
+			}
 			if !strings.HasPrefix(seen.Visual.Dir, filepath.Join(root, "visual")) {
 				t.Fatalf("CLI visual dir = %q, want a directory under the state root", seen.Visual.Dir)
 			}
@@ -112,6 +126,9 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			}
 			if seen.Visual.ReadyCondition != testCase.ready || seen.Visual.ReadyTimeout.Milliseconds() != testCase.readyTimeoutMS {
 				t.Fatalf("MCP visual readiness = %q/%v, want %q/%dms", seen.Visual.ReadyCondition, seen.Visual.ReadyTimeout, testCase.ready, testCase.readyTimeoutMS)
+			}
+			if seen.Visual.ViewportWidth != testCase.viewportWidth || seen.Visual.ViewportHeight != testCase.viewportHeight {
+				t.Fatalf("MCP visual viewport = %dx%d, want %dx%d", seen.Visual.ViewportWidth, seen.Visual.ViewportHeight, testCase.viewportWidth, testCase.viewportHeight)
 			}
 		})
 	}
@@ -133,6 +150,9 @@ func TestVisualOptionRejectsAmbiguousCaptureScope(t *testing.T) {
 		{"ready without capture", []string{"--visual-ready", "#hero"}, "visual_ready requires visual="},
 		{"timeout without condition", []string{"--visual", "full", "--visual-ready-timeout", "2000"}, "visual_ready_timeout_ms requires visual_ready"},
 		{"negative timeout", []string{"--visual", "full", "--visual-ready", "#hero", "--visual-ready-timeout", "-5"}, "must be positive"},
+		{"viewport without capture", []string{"--viewport-width", "390", "--viewport-height", "844"}, "viewport_width and viewport_height require visual="},
+		{"half viewport", []string{"--visual", "viewport", "--viewport-width", "390"}, "must be set together"},
+		{"viewport out of bounds", []string{"--visual", "viewport", "--viewport-width", "5000", "--viewport-height", "900"}, "between 1 and 4096"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -180,6 +200,14 @@ func TestMCPVisualRejectsAmbiguousScope(t *testing.T) {
 	_, err = runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: map[string]any{"url": "https://example.com", "visual": "full", "visual_ready_timeout_ms": 2000}})
 	if err == nil || !strings.Contains(err.Error(), "requires visual_ready") {
 		t.Fatalf("MCP error = %v, want the readiness timeout guidance", err)
+	}
+	_, err = runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: map[string]any{"url": "https://example.com", "viewport_width": 390, "viewport_height": 844}})
+	if err == nil || !strings.Contains(err.Error(), "require visual=") {
+		t.Fatalf("MCP error = %v, want the viewport guidance", err)
+	}
+	_, err = runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: map[string]any{"url": "https://example.com", "visual": "viewport", "viewport_width": 390}})
+	if err == nil || !strings.Contains(err.Error(), "must be set together") {
+		t.Fatalf("MCP error = %v, want the paired-viewport guidance", err)
 	}
 }
 
