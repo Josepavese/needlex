@@ -9,10 +9,12 @@ Rules:
 4. Do not place generated benchmark JSON artifacts here.
 5. Do not use provider-specific or site-specific recipes as product architecture.
 
-Maintenance review: 2026-11-16, against v0.1.54. This index is the status
+Maintenance review: 2026-12-14, against v0.1.67. This index is the status
 surface; the individual files retain their original plans and evidence.
 Closed files are kept for provenance and must not be deleted merely because
-they are old.
+they are old. The GitHub issue queue is a separate surface: #5 (visual
+paint-readiness) was resolved in v0.1.67 and the two Active entries below
+remain parked by their own stated gates.
 
 ## Active
 
