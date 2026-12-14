@@ -149,4 +149,7 @@ type RenderVisualConfig struct {
 	TileHeight  int   `json:"tile_height,omitempty"`
 	MaxTiles    int   `json:"max_tiles,omitempty"`
 	MaxElements int   `json:"max_elements,omitempty"`
+	// ReadyTimeoutMS bounds the opt-in paint-readiness wait requested with a
+	// visual_ready condition. The remaining render deadline always caps it.
+	ReadyTimeoutMS int64 `json:"ready_timeout_ms,omitempty"`
 }

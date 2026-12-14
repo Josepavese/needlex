@@ -16,13 +16,15 @@ import (
 
 func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 	cases := []struct {
-		name     string
-		cli      []string
-		mcp      map[string]any
-		mode     rendering.VisualMode
-		selector string
-		rect     *rendering.VisualRect
-		tiles    bool
+		name           string
+		cli            []string
+		mcp            map[string]any
+		mode           rendering.VisualMode
+		selector       string
+		rect           *rendering.VisualRect
+		tiles          bool
+		ready          string
+		readyTimeoutMS int64
 	}{
 		{
 			name:  "full page",
@@ -54,6 +56,15 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			rect:  &rendering.VisualRect{X: 10, Y: 20, Width: 300, Height: 400},
 			tiles: true,
 		},
+		{
+			name:           "paint readiness gate",
+			cli:            []string{"--visual", "viewport", "--visual-ready", "#hero-content", "--visual-ready-timeout", "1500"},
+			mcp:            map[string]any{"visual": "viewport", "visual_ready": "#hero-content", "visual_ready_timeout_ms": 1500},
+			mode:           rendering.VisualViewport,
+			tiles:          false,
+			ready:          "#hero-content",
+			readyTimeoutMS: 1500,
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -78,6 +89,12 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			if testCase.rect != nil && (seen.Visual.Rect == nil || *seen.Visual.Rect != *testCase.rect) {
 				t.Fatalf("CLI visual rect = %+v, want %+v", seen.Visual.Rect, testCase.rect)
 			}
+			if seen.Visual.ReadyCondition != testCase.ready {
+				t.Fatalf("CLI visual ready = %q, want %q", seen.Visual.ReadyCondition, testCase.ready)
+			}
+			if seen.Visual.ReadyTimeout.Milliseconds() != testCase.readyTimeoutMS {
+				t.Fatalf("CLI visual ready timeout = %v, want %dms", seen.Visual.ReadyTimeout, testCase.readyTimeoutMS)
+			}
 			if !strings.HasPrefix(seen.Visual.Dir, filepath.Join(root, "visual")) {
 				t.Fatalf("CLI visual dir = %q, want a directory under the state root", seen.Visual.Dir)
 			}
@@ -92,6 +109,9 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			}
 			if seen.Visual.Mode != testCase.mode || seen.Visual.Selector != testCase.selector || seen.Visual.Tiles != testCase.tiles {
 				t.Fatalf("MCP visual = %+v, want mode %q selector %q tiles %t", seen.Visual, testCase.mode, testCase.selector, testCase.tiles)
+			}
+			if seen.Visual.ReadyCondition != testCase.ready || seen.Visual.ReadyTimeout.Milliseconds() != testCase.readyTimeoutMS {
+				t.Fatalf("MCP visual readiness = %q/%v, want %q/%dms", seen.Visual.ReadyCondition, seen.Visual.ReadyTimeout, testCase.ready, testCase.readyTimeoutMS)
 			}
 		})
 	}
@@ -110,6 +130,9 @@ func TestVisualOptionRejectsAmbiguousCaptureScope(t *testing.T) {
 		{"bad geometry", []string{"--visual-region", "0,0,zero,10"}, "not a number"},
 		{"empty geometry", []string{"--visual-region", "0,0,0,10"}, "must be positive"},
 		{"render off", []string{"--visual", "full", "--render", "off"}, "render=off has no browser surface"},
+		{"ready without capture", []string{"--visual-ready", "#hero"}, "visual_ready requires visual="},
+		{"timeout without condition", []string{"--visual", "full", "--visual-ready-timeout", "2000"}, "visual_ready_timeout_ms requires visual_ready"},
+		{"negative timeout", []string{"--visual", "full", "--visual-ready", "#hero", "--visual-ready-timeout", "-5"}, "must be positive"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -149,6 +172,14 @@ func TestMCPVisualRejectsAmbiguousScope(t *testing.T) {
 	_, err = runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: map[string]any{"url": "https://example.com", "visual": "full", "visual_selector": "#main"}})
 	if err == nil || !strings.Contains(err.Error(), "imply visual=region") {
 		t.Fatalf("MCP error = %v, want the mode conflict guidance", err)
+	}
+	_, err = runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: map[string]any{"url": "https://example.com", "visual_ready": "#hero"}})
+	if err == nil || !strings.Contains(err.Error(), "visual_ready requires visual=") {
+		t.Fatalf("MCP error = %v, want the readiness guidance", err)
+	}
+	_, err = runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: map[string]any{"url": "https://example.com", "visual": "full", "visual_ready_timeout_ms": 2000}})
+	if err == nil || !strings.Contains(err.Error(), "requires visual_ready") {
+		t.Fatalf("MCP error = %v, want the readiness timeout guidance", err)
 	}
 }
 
@@ -227,6 +258,17 @@ func TestRenderVisualTextStatesCoverageAndDegradation(t *testing.T) {
 	renderVisualText(&buffer, &rendering.VisualCapture{Mode: "region", Error: "visual selector matched no element"})
 	if line := buffer.String(); !strings.Contains(line, "unavailable (visual selector matched no element)") {
 		t.Fatalf("unavailable line = %q", line)
+	}
+	buffer.Reset()
+	renderVisualText(&buffer, &rendering.VisualCapture{Mode: "viewport", Width: 780, Height: 493, Bytes: 2137, Complete: true, Path: "/state/v.png", Readiness: &rendering.VisualReadiness{Condition: "#hero-content", Satisfied: true, Reason: rendering.VisualReadySatisfied, WaitedMS: 2400}})
+	if line := buffer.String(); !strings.Contains(line, " ready") || strings.Contains(line, "unready") {
+		t.Fatalf("satisfied readiness line = %q", line)
+	}
+	buffer.Reset()
+	renderVisualText(&buffer, &rendering.VisualCapture{Mode: "viewport", Width: 780, Height: 493, Bytes: 2137, Complete: true, Path: "/state/v.png", Degraded: true, DegradeReason: "readiness: deadline_expired", Readiness: &rendering.VisualReadiness{Condition: "#hero-content", Reason: rendering.VisualReadyDeadlineExpired, DeadlineMS: 500, WaitedMS: 502}})
+	line = buffer.String()
+	if !strings.Contains(line, "unready=deadline_expired") || !strings.Contains(line, "degraded=readiness: deadline_expired") {
+		t.Fatalf("expired readiness line = %q", line)
 	}
 }
 

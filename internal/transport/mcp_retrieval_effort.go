@@ -113,3 +113,17 @@ func visualAnnotateSchema() map[string]any {
 		"description": "Annotate the captured image with the interactive map (default elements, from render.visual.annotate). Every actionable control gets a bordered box in its kind color and a numbered ref drawn on the pixels; a legend band below the page pixels names each color and its count. Colors: #1E6FFF link (a/area with a real href), #12A150 button (button, submit inputs, summary, role=button/tab/menuitem), #E0930B input (text inputs, select, textarea, contenteditable, role=checkbox/radio/textbox/combobox), #A855F7 js (non-native control driven by a click handler or javascript: href), #6B7280 disabled (disabled attribute or aria-disabled=true). The packet's visual_capture.interactive carries the same list as text plus total, captured, legend, counts and per-element ref, key, kind, tag, role, name, href, scripted flag and rect in page coordinates, bounded by render.visual.max_elements; interactive.json beside the image holds the whole capture (up to 2000 controls, collection_limit); a truncated flag inside that sidecar means the collection bound was hit. Refs are valid for this capture only: correlate captures with key, a stable hash of the DOM path. Use off for a clean image.",
 	}
 }
+
+func visualReadySchema() map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"description": "Opt-in paint-readiness condition for the capture: a CSS selector that must match at least one painted element (non-empty box, visible computed style) before the raster is taken. Use it when the page paints late — a delayed video hero, a hydration layer, a spinner replaced by content — so the frame shows what the page finally painted instead of its loading state. Strict: the wait is bounded by visual_ready_timeout_ms and by the render deadline, and on expiry the packet still returns the frame but reports visual_capture.readiness.satisfied=false with reason deadline_expired (or operation_deadline) and marks the capture degraded; it never waits unbounded and never silently pretends the loading state is the final page. Choose the selector that names the painted state (for example the hero content that replaces the loading layer), since an element covered by an overlay still counts as painted. Requires visual.",
+	}
+}
+
+func visualReadyTimeoutSchema() map[string]any {
+	return map[string]any{
+		"type":        "integer",
+		"description": "Readiness wait deadline in milliseconds for visual_ready (default render.visual.ready_timeout_ms = 10000). The remaining render deadline always caps the wait; visual_capture.readiness reports the effective deadline_ms and waited_ms. Requires visual_ready.",
+	}
+}

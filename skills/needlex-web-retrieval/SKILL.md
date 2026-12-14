@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.66
+version: v0.1.67
 description: Use Needle-X to read agent-selected URLs, inspect annotated page images and maps of links, buttons and inputs, and perform one explicit mapped click or type step. Trigger for compact source evidence, visual page orientation, locating controls, checking what a page actually paints, same-site exploration from a verified seed, or choosing between evidence reading, raw downloads and browser interaction.
 ---
 
@@ -125,7 +125,9 @@ the job they do:
    chunks carry `page_start`/`page_end` and proof spans carry `page`. Set
    `visual` to `viewport`, `full`, or `region` (with `visual_region` or
    `visual_selector`) to receive a raster from the same render plus a
-   `visual_capture` manifest. The compact packet plus trace/proof/fingerprint
+   `visual_capture` manifest; add `visual_ready` (a CSS selector) when the page
+   paints late, so the capture waits for that painted element and reports
+   `visual_capture.readiness` instead of silently shooting a loading state. The compact packet plus trace/proof/fingerprint
    paths is the default; set `include_diagnostics: true` only for the full
    document, Web IR, result pack, agent context and (for queries) plan.
 2. `web_act`: perform exactly one dialog step on the map returned by
@@ -196,6 +198,7 @@ needlex read https://example.com --explore --json --visual viewport
 needlex act exp_261209120000abcd --click "bottone 1" --json
 needlex act exp_261209120000abcd --type "campo 1" --text Milano --enter --json
 needlex read https://example.com/pricing --json --visual-selector "#compare"
+needlex read https://example.com/launch --json --visual viewport --visual-ready "#hero-content"
 needlex read https://example.com/sample.pdf --objective "Extract page evidence" --render off --json
 needlex fetch https://example.com --assets --out-dir ./page-source
 needlex query https://example.com --goal "pricing" --json
@@ -314,13 +317,14 @@ Needle-X compacted the selected documentation page, but the requested data depen
 
 1. `viewport` captures the visible frame. `full` captures the whole page within `render.visual.max_pixels` and `render.visual.max_height`. `region` captures `visual_region` (`x,y,width,height` in page CSS pixels) or the box of `visual_selector`.
 2. Asking for a raster forces a render: it is the same browser session, the same cookies, the same final URL, and the same egress policy as the text in the same packet. `visual` with `render: "off"` is rejected instead of silently returning nothing.
-3. `complete: false` means coverage stopped short. `capped_by` says why (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the full page height, so a partial capture is never mistaken for the whole page.
-4. `degraded` with `degrade_reason` reports a downgraded artifact: `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it, `full_capture_failed` when only a viewport frame could be produced, or a tile failure.
-5. `tiles` are the readable artifact for a tall page. A multi-megapixel image is downscaled by vision consumers until body text stops being legible, so read `tile-001.png` and its siblings instead of the full raster when you need to read text. `downscaled: true` marks a tile wider than a vision consumer ingests without reduction.
-6. `error` reports a capture that could not happen at all (no browser path, disabled by config, selector matched nothing, non-HTML surface). The text read still succeeds; do not invent an image when `error` is set.
-7. Capture is read-only evidence. It never becomes ranking text, it is never OCR, and building a map triggers no clicks or typing; the only input dispatch is an explicit dialog step (`web_act` / `needlex act`), which runs before the response capture and is reported in `action`.
-8. Artifacts live under the state root `visual/` directory and are pruned with `needlex prune`. In MCP responses the paths are absolute; open the listed file instead of re-capturing.
-9. Two rendering facts are visible in the raster: `position:fixed`/`sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture; and a `visual_selector` on a `display:contents` landmark resolves to the union of its painted descendants instead of failing with a zero box.
+3. `complete: false` means coverage stopped short. `capped_by` says why (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the full page height, so a partial capture is never mistaken for the whole page. `complete` is geometry only.
+4. `visual_ready` (`--visual-ready`) is the opt-in paint-readiness gate for pages that paint late (a delayed video hero, a hydration layer, a spinner replaced by content): give the CSS selector of the element that names the painted state, and the capture waits until that selector matches a painted element before rasterizing. The wait is bounded by `visual_ready_timeout_ms` (`--visual-ready-timeout`, default `render.visual.ready_timeout_ms` = 10000 ms) and by the render deadline. When the deadline expires the frame is still returned, but `visual_capture.readiness` reports `satisfied: false` with `reason` (`deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms` and `waited_ms`, and the capture is marked `degraded` — treat such a frame as the loading state, not as the final page. A condition is meaningless without a capture mode and is rejected without one.
+5. `degraded` with `degrade_reason` reports a downgraded artifact: `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it, `full_capture_failed` when only a viewport frame could be produced, or a tile failure.
+6. `tiles` are the readable artifact for a tall page. A multi-megapixel image is downscaled by vision consumers until body text stops being legible, so read `tile-001.png` and its siblings instead of the full raster when you need to read text. `downscaled: true` marks a tile wider than a vision consumer ingests without reduction.
+7. `error` reports a capture that could not happen at all (no browser path, disabled by config, selector matched nothing, non-HTML surface). The text read still succeeds; do not invent an image when `error` is set.
+8. Capture is read-only evidence. It never becomes ranking text, it is never OCR, and building a map triggers no clicks or typing; the only input dispatch is an explicit dialog step (`web_act` / `needlex act`), which runs before the response capture and is reported in `action`.
+9. Artifacts live under the state root `visual/` directory and are pruned with `needlex prune`. In MCP responses the paths are absolute; open the listed file instead of re-capturing.
+10. Two rendering facts are visible in the raster: `position:fixed`/`sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture; and a `visual_selector` on a `display:contents` landmark resolves to the union of its painted descendants instead of failing with a zero box.
 
 ### Reading the interactive map
 

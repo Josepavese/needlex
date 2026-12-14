@@ -51,6 +51,14 @@ type VisualRequest struct {
 	Rect     *VisualRect
 	Tiles    bool
 	Annotate string
+	// ReadyCondition is the opt-in paint-readiness gate: a CSS selector that
+	// must match at least one painted element before the frame is captured.
+	// It is what tells an agent whether the raster shows the page the site
+	// finally painted or the state it was still loading.
+	ReadyCondition string
+	// ReadyTimeout bounds that wait; zero resolves from the configured visual
+	// policy. The remaining render deadline always wins.
+	ReadyTimeout time.Duration
 
 	MaxPixels   int64
 	MaxHeight   int
@@ -86,6 +94,7 @@ type VisualCapture struct {
 	Interactive   *VisualInteractive `json:"interactive,omitempty"`
 	Annotated     bool               `json:"annotated,omitempty"`
 	Complete      bool               `json:"complete"`
+	Readiness     *VisualReadiness   `json:"readiness,omitempty"`
 	CappedBy      string             `json:"capped_by,omitempty"`
 	LazyTriggered bool               `json:"lazy_triggered,omitempty"`
 	Degraded      bool               `json:"degraded,omitempty"`
@@ -116,6 +125,7 @@ func (r Request) resolveVisual(policy config.RenderVisualConfig) Request {
 	visual.TileHeight = firstPositiveInt(visual.TileHeight, policy.TileHeight)
 	visual.MaxTiles = firstPositiveInt(visual.MaxTiles, policy.MaxTiles)
 	visual.MaxElements = firstPositiveInt(visual.MaxElements, policy.MaxElements)
+	visual.ReadyTimeout = firstPositiveDuration(visual.ReadyTimeout, time.Duration(policy.ReadyTimeoutMS)*time.Millisecond)
 	if strings.TrimSpace(visual.Annotate) == "" {
 		visual.Annotate = VisualAnnotateOff
 		if policy.Annotate {
@@ -162,6 +172,9 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 			}
 		}
 	}
+	// The readiness wait gates the frame, not the text page: it runs after the
+	// lazy-load pass and before region resolution.
+	capture.applyVisualReadiness(ctx, cdp, sessionID, visual)
 	if visual.Mode == VisualRegion && visual.Rect == nil {
 		rect, rectErr := resolveVisualSelectorRect(ctx, cdp, sessionID, visual.Selector)
 		if rectErr != nil {

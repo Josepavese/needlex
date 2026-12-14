@@ -365,7 +365,7 @@
     },
     {
       "name": "web_read",
-      "description": "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation; by default the image is annotated with an interactive map (boxes colored by action kind, numbered refs, legend) and visual_capture.interactive lists every control with ref, kind, name, href and rect so a text-only agent gets the same map. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
+      "description": "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation; by default the image is annotated with an interactive map (boxes colored by action kind, numbered refs, legend) and visual_capture.interactive lists every control with ref, kind, name, href and rect so a text-only agent gets the same map. Set visual_ready to a CSS selector when the page paints late: the capture waits, within visual_ready_timeout_ms and the render deadline, until that selector matches a painted element, and visual_capture.readiness reports satisfied, reason, deadline_ms and waited_ms — an expired wait returns the frame explicitly unready instead of silently showing the loading state. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
       "input_schema": {
         "additionalProperties": false,
         "examples": [
@@ -383,6 +383,13 @@
             "objective": "Verify what the landing page shows above the fold",
             "url": "https://example.com",
             "visual": "viewport"
+          },
+          {
+            "objective": "Capture the hero only once its media has painted",
+            "url": "https://example.com/launch",
+            "visual": "viewport",
+            "visual_ready": "#hero-content",
+            "visual_ready_timeout_ms": 8000
           },
           {
             "objective": "Capture the whole documentation page and read it in tiles",
@@ -575,6 +582,14 @@
               "off"
             ],
             "type": "string"
+          },
+          "visual_ready": {
+            "description": "Opt-in paint-readiness condition for the capture: a CSS selector that must match at least one painted element (non-empty box, visible computed style) before the raster is taken. Use it when the page paints late — a delayed video hero, a hydration layer, a spinner replaced by content — so the frame shows what the page finally painted instead of its loading state. Strict: the wait is bounded by visual_ready_timeout_ms and by the render deadline, and on expiry the packet still returns the frame but reports visual_capture.readiness.satisfied=false with reason deadline_expired (or operation_deadline) and marks the capture degraded; it never waits unbounded and never silently pretends the loading state is the final page. Choose the selector that names the painted state (for example the hero content that replaces the loading layer), since an element covered by an overlay still counts as painted. Requires visual.",
+            "type": "string"
+          },
+          "visual_ready_timeout_ms": {
+            "description": "Readiness wait deadline in milliseconds for visual_ready (default render.visual.ready_timeout_ms = 10000). The remaining render deadline always caps the wait; visual_capture.readiness reports the effective deadline_ms and waited_ms. Requires visual_ready.",
+            "type": "integer"
           },
           "visual_region": {
             "description": "Region rectangle x,y,width,height in CSS pixels for visual=region. Coordinates are page coordinates, not viewport coordinates, so any section can be addressed without scrolling. Implies visual=region.",

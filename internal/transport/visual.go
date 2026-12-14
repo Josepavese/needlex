@@ -18,11 +18,13 @@ import (
 
 // visualFlags owns the CLI flag surface for capture.
 type visualFlags struct {
-	mode     string
-	region   string
-	selector string
-	annotate string
-	tiles    bool
+	mode         string
+	region       string
+	selector     string
+	annotate     string
+	tiles        bool
+	ready        string
+	readyTimeout int64
 }
 
 func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
@@ -32,21 +34,25 @@ func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
 	fs.StringVar(&flags.selector, "visual-selector", "", "CSS selector whose box is captured (implies --visual region)")
 	fs.StringVar(&flags.annotate, "visual-annotate", "", "annotate the capture with an interactive map: elements or off (default from render.visual.annotate)")
 	fs.BoolVar(&flags.tiles, "visual-tiles", true, "split a tall full-page capture into readable tiles")
+	fs.StringVar(&flags.ready, "visual-ready", "", "opt-in paint-readiness: capture only after this CSS selector matches a painted element; on deadline expiry the capture is returned explicitly unready (requires --visual)")
+	fs.Int64Var(&flags.readyTimeout, "visual-ready-timeout", 0, "readiness wait deadline in milliseconds (default render.visual.ready_timeout_ms; the render deadline always caps it)")
 	return flags
 }
 
 func (f *visualFlags) options(renderMode string) visualOptions {
-	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles}
+	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout}
 }
 
 // visualOptions is the raw caller input shared by the CLI and MCP surfaces.
 type visualOptions struct {
-	Mode     string
-	Region   string
-	Selector string
-	Annotate string
-	Render   string
-	Tiles    *bool
+	Mode           string
+	Region         string
+	Selector       string
+	Annotate       string
+	Render         string
+	Tiles          *bool
+	Ready          string
+	ReadyTimeoutMS int64
 }
 
 // visualRequest validates caller input and fixes the artifact destination. One
@@ -74,6 +80,16 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 	if mode != rendering.VisualRegion && (selector != "" || region != "") {
 		return rendering.VisualRequest{}, fmt.Errorf("visual_region and visual_selector imply visual=region")
 	}
+	ready := strings.TrimSpace(options.Ready)
+	if ready != "" && mode == rendering.VisualOff {
+		return rendering.VisualRequest{}, fmt.Errorf("visual_ready requires visual=viewport, full, or region; the readiness condition gates a capture")
+	}
+	if ready == "" && options.ReadyTimeoutMS != 0 {
+		return rendering.VisualRequest{}, fmt.Errorf("visual_ready_timeout_ms requires visual_ready")
+	}
+	if options.ReadyTimeoutMS < 0 {
+		return rendering.VisualRequest{}, fmt.Errorf("visual_ready_timeout_ms must be positive")
+	}
 	if mode == rendering.VisualOff {
 		return rendering.VisualRequest{}, nil
 	}
@@ -84,10 +100,14 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 		return rendering.VisualRequest{}, fmt.Errorf("visual capture is disabled by render.visual.enabled")
 	}
 	request := rendering.VisualRequest{
-		Mode:     mode,
-		Selector: selector,
-		Annotate: annotate,
-		Tiles:    mode != rendering.VisualViewport,
+		Mode:           mode,
+		Selector:       selector,
+		Annotate:       annotate,
+		Tiles:          mode != rendering.VisualViewport,
+		ReadyCondition: ready,
+	}
+	if options.ReadyTimeoutMS > 0 {
+		request.ReadyTimeout = time.Duration(options.ReadyTimeoutMS) * time.Millisecond
 	}
 	if options.Tiles != nil {
 		request.Tiles = *options.Tiles && mode != rendering.VisualViewport
@@ -149,10 +169,14 @@ func visualRequestFromMCP(args map[string]any, cfg config.Config, stateRoot, tar
 		Selector: stringArg(args, "visual_selector"),
 		Annotate: stringArg(args, "visual_annotate"),
 		Render:   stringArg(args, "render"),
+		Ready:    stringArg(args, "visual_ready"),
 	}
 	if _, ok := args["visual_tiles"]; ok {
 		tiles := boolArg(args, "visual_tiles")
 		options.Tiles = &tiles
+	}
+	if readyTimeout, ok := intArg(args, "visual_ready_timeout_ms"); ok {
+		options.ReadyTimeoutMS = int64(readyTimeout)
 	}
 	return visualRequest(options, cfg, stateRoot, targetURL)
 }
@@ -172,6 +196,13 @@ func renderVisualText(w io.Writer, visual *rendering.VisualCapture) {
 		fmt.Fprint(w, " complete")
 	} else if visual.CappedBy != "" {
 		fmt.Fprintf(w, " capped=%s", visual.CappedBy)
+	}
+	if readiness := visual.Readiness; readiness != nil {
+		if readiness.Satisfied {
+			fmt.Fprint(w, " ready")
+		} else {
+			fmt.Fprintf(w, " unready=%s", readiness.Reason)
+		}
 	}
 	if visual.Degraded {
 		fmt.Fprintf(w, " degraded=%s", visual.DegradeReason)

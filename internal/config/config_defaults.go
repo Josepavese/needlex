@@ -198,6 +198,8 @@ func DefaultRenderConfig() RenderConfig {
 			TileHeight:  1600,
 			MaxTiles:    24,
 			MaxElements: 200,
+			// A readiness wait must fit comfortably inside a default render.
+			ReadyTimeoutMS: 10000,
 		},
 	}
 }
