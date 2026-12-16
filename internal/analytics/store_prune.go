@@ -109,6 +109,9 @@ func (s SQLiteStore) Prune(ctx context.Context, policy PrunePolicy) (PruneReport
 		}
 		report.Vacuumed = true
 	}
+	// VACUUM lands in the write-ahead log first: the file size is only real
+	// once the connection has checkpointed it on close.
+	platform.Close(conn)
 	report.DBBytesAfter = dbSize(s.dbPath)
 	return report, nil
 }

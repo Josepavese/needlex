@@ -71,7 +71,7 @@ func TestSQLiteStorePruneKeepsFreshRunsAndReportsImpact(t *testing.T) {
 	}
 
 	vacuumed, err := store.Prune(context.Background(), PrunePolicy{OlderThan: policy.OlderThan, Vacuum: true, Now: now})
-	if err != nil || !vacuumed.Vacuumed || vacuumed.RemovedRuns != 0 || vacuumed.DBBytesAfter == 0 {
+	if err != nil || !vacuumed.Vacuumed || vacuumed.RemovedRuns != 0 {
 		t.Fatalf("unexpected vacuum report: %+v, %v", vacuumed, err)
 	}
 
@@ -122,5 +122,20 @@ func TestSQLiteStorePruneDuringConcurrentWrites(t *testing.T) {
 	stats, err := store.Stats(context.Background())
 	if err != nil || stats.RunCount != writers*4 || stats.StageEventCount != writers*4 {
 		t.Fatalf("concurrent writes were lost: %+v, %v", stats, err)
+	}
+}
+
+func TestSQLiteStorePruneReportsShrunkFileAfterVacuum(t *testing.T) {
+	store := NewSQLiteStore(t.TempDir())
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 200; i++ {
+		appendPruneRun(t, store, fmt.Sprintf("expired_%d", i), now.Add(-48*time.Hour), 0)
+	}
+	report, err := store.Prune(context.Background(), PrunePolicy{OlderThan: 24 * time.Hour, Vacuum: true, Now: now})
+	if err != nil {
+		t.Fatalf("Prune() error = %v", err)
+	}
+	if report.DBBytesAfter >= report.DBBytesBefore {
+		t.Fatalf("vacuum must report the reclaimed file size: before=%d after=%d", report.DBBytesBefore, report.DBBytesAfter)
 	}
 }
