@@ -211,6 +211,7 @@ Reclaiming space without losing configuration:
 
 ```bash
 needlex prune --older-than-hours 48   # drop older traces, proofs and derived state
+needlex analytics prune --older-than-hours 720 --vacuum   # bound the analytics database
 needlex prune --embedding-cache       # drop cached embeddings; they are recomputed on demand
 ```
 

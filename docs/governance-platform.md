@@ -229,6 +229,7 @@ rm -rf dist                              # release output, once published
 rm -rf ~/go/pkg/mod/golang.org/toolchain@*   # downloaded toolchains no longer targeted
 needlex prune --older-than-hours 48      # PAL traces and proofs
 needlex prune --embedding-cache          # PAL embedding cache
+needlex analytics prune --older-than-hours 720 --vacuum   # analytics rows and file space
 ```
 
 `go clean -modcache` is a last resort: it removes the dependency cache and forces a full re-download. Removing another project's cache is never the answer; reclaim what this project generated.

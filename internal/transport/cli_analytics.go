@@ -23,29 +23,13 @@ type analyticsValueReportResult struct {
 	Report analytics.ValueReport `json:"report"`
 }
 
-type analyticsHostsResult struct {
-	Hosts []analytics.HostRollup `json:"hosts"`
-}
-
-type analyticsProvidersResult struct {
-	Providers []analytics.ProviderRollup `json:"providers"`
-}
-
-type analyticsFailuresResult struct {
-	Failures []analytics.FailureRollup `json:"failures"`
-}
-
-type analyticsDailyResult struct {
-	Days []analytics.DailyRollup `json:"days"`
-}
-
 type analyticsExportResult struct {
 	Export analytics.ExportStats `json:"export"`
 }
 
 func writeAnalyticsUsage(w io.Writer) {
-	writeUsage(w, "needlex analytics <stats|recent|value-report|hosts|providers|failures|daily|export> [args]")
-	writeUsageNote(w, "Inspect local run analytics and value reporting. Reads and queries already record this data; use these commands for diagnostics, reporting or maintenance.")
+	writeUsage(w, "needlex analytics <stats|recent|value-report|hosts|providers|failures|daily|export|prune> [args]")
+	writeUsageNote(w, "Inspect local run analytics and value reporting. Reads and queries already record this data; use these commands for diagnostics, reporting or maintenance. `analytics prune` has its own help.")
 }
 
 const (
@@ -66,6 +50,9 @@ func (r Runner) runAnalytics(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	name := args[0]
+	if name == "prune" {
+		return r.runAnalyticsPrune(args[1:], stdout, stderr)
+	}
 	switch name {
 	case "-h", "--help", "help":
 		writeAnalyticsUsage(stdout)
@@ -200,72 +187,54 @@ func (r Runner) runAnalyticsValueReport(opts analyticsCLIOptions, stdout, stderr
 	return 0
 }
 
-func (r Runner) runAnalyticsHosts(opts analyticsCLIOptions, stdout, stderr io.Writer) int {
-	hosts, err := r.analyticsStore(r.storeRoot).Hosts(context.Background(), opts.limit)
+// runAnalyticsList serves the rollup views, which share one shape: a JSON
+// object keyed by the view, or a numbered list in text mode.
+func runAnalyticsList[T any](r Runner, opts analyticsCLIOptions, stdout, stderr io.Writer, operation, key, title string, load func(context.Context, int) ([]T, error), render func(io.Writer, T)) int {
+	items, err := load(context.Background(), opts.limit)
 	if err != nil {
-		return r.reportCLIError(stderr, "analytics_hosts", err, map[string]any{"limit": opts.limit})
+		return r.reportCLIError(stderr, operation, err, map[string]any{"limit": opts.limit})
 	}
 	if opts.jsonOut {
-		return r.writeJSON(stdout, stderr, "analytics_hosts", analyticsHostsResult{Hosts: hosts})
+		return r.writeJSON(stdout, stderr, operation, map[string]any{key: items})
 	}
-	fmt.Fprintf(stdout, "Hosts: %d\n", len(hosts))
-	for i, host := range hosts {
-		fmt.Fprintf(stdout, "%d. %s\n", i+1, host.Host)
-		renderAnalyticsRollup(stdout, host.RollupMetrics)
+	fmt.Fprintf(stdout, "%s: %d\n", title, len(items))
+	for i, item := range items {
+		fmt.Fprintf(stdout, "%d. ", i+1)
+		render(stdout, item)
 	}
 	return 0
+}
+
+func (r Runner) runAnalyticsHosts(opts analyticsCLIOptions, stdout, stderr io.Writer) int {
+	return runAnalyticsList(r, opts, stdout, stderr, "analytics_hosts", "hosts", "Hosts", r.analyticsStore(r.storeRoot).Hosts, func(w io.Writer, h analytics.HostRollup) {
+		fmt.Fprintln(w, h.Host)
+		renderAnalyticsRollup(w, h.RollupMetrics)
+	})
 }
 
 func (r Runner) runAnalyticsProviders(opts analyticsCLIOptions, stdout, stderr io.Writer) int {
-	providers, err := r.analyticsStore(r.storeRoot).Providers(context.Background(), opts.limit)
-	if err != nil {
-		return r.reportCLIError(stderr, "analytics_providers", err, map[string]any{"limit": opts.limit})
-	}
-	if opts.jsonOut {
-		return r.writeJSON(stdout, stderr, "analytics_providers", analyticsProvidersResult{Providers: providers})
-	}
-	fmt.Fprintf(stdout, "Providers: %d\n", len(providers))
-	for i, provider := range providers {
-		fmt.Fprintf(stdout, "%d. %s\n", i+1, provider.Provider)
-		renderAnalyticsRollup(stdout, provider.RollupMetrics)
-	}
-	return 0
+	return runAnalyticsList(r, opts, stdout, stderr, "analytics_providers", "providers", "Providers", r.analyticsStore(r.storeRoot).Providers, func(w io.Writer, p analytics.ProviderRollup) {
+		fmt.Fprintln(w, p.Provider)
+		renderAnalyticsRollup(w, p.RollupMetrics)
+	})
 }
 
 func (r Runner) runAnalyticsFailures(opts analyticsCLIOptions, stdout, stderr io.Writer) int {
-	failures, err := r.analyticsStore(r.storeRoot).Failures(context.Background(), opts.limit)
-	if err != nil {
-		return r.reportCLIError(stderr, "analytics_failures", err, map[string]any{"limit": opts.limit})
-	}
-	if opts.jsonOut {
-		return r.writeJSON(stdout, stderr, "analytics_failures", analyticsFailuresResult{Failures: failures})
-	}
-	fmt.Fprintf(stdout, "Failures: %d\n", len(failures))
-	for i, failure := range failures {
-		fmt.Fprintf(stdout, "%d. %s\n", i+1, failure.FailureClass)
-		fmt.Fprintf(stdout, "   Runs: %d\n", failure.RunCount)
-		fmt.Fprintf(stdout, "   Avg Latency: %dms\n", failure.AvgLatencyMS)
-		if strings.TrimSpace(failure.LastSeenAt) != "" {
-			fmt.Fprintf(stdout, "   Last Seen: %s\n", failure.LastSeenAt)
+	return runAnalyticsList(r, opts, stdout, stderr, "analytics_failures", "failures", "Failures", r.analyticsStore(r.storeRoot).Failures, func(w io.Writer, f analytics.FailureRollup) {
+		fmt.Fprintln(w, f.FailureClass)
+		fmt.Fprintf(w, "   Runs: %d\n", f.RunCount)
+		fmt.Fprintf(w, "   Avg Latency: %dms\n", f.AvgLatencyMS)
+		if strings.TrimSpace(f.LastSeenAt) != "" {
+			fmt.Fprintf(w, "   Last Seen: %s\n", f.LastSeenAt)
 		}
-	}
-	return 0
+	})
 }
 
 func (r Runner) runAnalyticsDaily(opts analyticsCLIOptions, stdout, stderr io.Writer) int {
-	days, err := r.analyticsStore(r.storeRoot).Daily(context.Background(), opts.limit)
-	if err != nil {
-		return r.reportCLIError(stderr, "analytics_daily", err, map[string]any{"limit": opts.limit})
-	}
-	if opts.jsonOut {
-		return r.writeJSON(stdout, stderr, "analytics_daily", analyticsDailyResult{Days: days})
-	}
-	fmt.Fprintf(stdout, "Days: %d\n", len(days))
-	for i, day := range days {
-		fmt.Fprintf(stdout, "%d. %s\n", i+1, day.Day)
-		renderAnalyticsRollup(stdout, day.RollupMetrics)
-	}
-	return 0
+	return runAnalyticsList(r, opts, stdout, stderr, "analytics_daily", "days", "Days", r.analyticsStore(r.storeRoot).Daily, func(w io.Writer, d analytics.DailyRollup) {
+		fmt.Fprintln(w, d.Day)
+		renderAnalyticsRollup(w, d.RollupMetrics)
+	})
 }
 
 func (r Runner) runAnalyticsExport(opts analyticsCLIOptions, stdout, stderr io.Writer) int {

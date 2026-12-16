@@ -65,6 +65,10 @@ func (p *analyticsProbe) ExportJSON(_ context.Context, out string) (analytics.Ex
 	return analytics.ExportStats{Directory: out}, p.record("export", 0, out)
 }
 
+func (p *analyticsProbe) Prune(_ context.Context, policy analytics.PrunePolicy) (analytics.PruneReport, error) {
+	return analytics.PruneReport{RemovedRuns: 1}, p.record("prune", int(policy.OlderThan.Hours()), "")
+}
+
 func (p *analyticsProbe) AppendRun(_ context.Context, run analytics.RunRecord, _ []analytics.StageEvent) error {
 	p.run = run
 	return p.record("append", 0, "")

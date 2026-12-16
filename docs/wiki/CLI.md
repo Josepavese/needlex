@@ -28,7 +28,7 @@ Run `needlex <command> --help` for the exact flags of the installed binary.
 5. `needlex replay <trace-id> --json`
 6. `needlex diff <trace-a> <trace-b> --json`
 7. `needlex memory stats|search|prune|export|import|rebuild-index`
-8. `needlex analytics stats|recent|value-report|hosts|providers|failures|daily|export`
+8. `needlex analytics stats|recent|value-report|hosts|providers|failures|daily|export|prune`
 9. `needlex config path|show|init|set`
 10. `needlex logs path|stats|tail`
 11. `needlex support bundle --out DIR`
@@ -373,7 +373,18 @@ needlex analytics value-report
 needlex analytics recent --limit 10
 needlex analytics failures --limit 20
 needlex analytics export --out /tmp/needlex-analytics
+needlex analytics prune --older-than-hours 720 --dry-run --json
+needlex analytics prune --older-than-hours 720 --vacuum --json
 ```
+
+`analytics prune` applies a bounded retention window to the analytics database
+only (`<state>/analytics/analytics.db`); `needlex prune` never touches it. It
+removes runs completed before the cutoff together with their stage events, and
+reports removed and remaining counts. `--dry-run` reports those counts without
+deleting anything. Removing rows does not shrink the file: pass `--vacuum` to
+reclaim the space, which is slower and rewrites the database. Reads and writes
+by running sessions stay available during the prune. Export first
+(`analytics export`) if the expired history is still needed for reporting.
 
 `memory` is the advanced local semantic-memory surface; normal reads and
 queries already use it automatically. `analytics` is the local metrics surface;

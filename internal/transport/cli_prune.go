@@ -15,7 +15,7 @@ import (
 func writePruneUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  needlex prune (--all | --older-than-hours N | --embedding-cache) [--dry-run] [--json]")
-	writeUsageNote(w, "Destructive operator maintenance. --all or --older-than-hours removes saved traces, proofs, fingerprints, genome files and visual artifacts; --embedding-cache targets only the disposable PAL cache, and --dry-run previews that cache without deleting it.")
+	writeUsageNote(w, "Destructive operator maintenance. --all or --older-than-hours removes saved traces, proofs, fingerprints, genome files and visual artifacts; --embedding-cache targets only the disposable PAL cache, and --dry-run previews that cache without deleting it. The analytics database is not touched here: see `needlex analytics prune`.")
 }
 
 func (r Runner) runPrune(args []string, stdout, stderr io.Writer) int {

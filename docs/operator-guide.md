@@ -189,6 +189,8 @@ needlex analytics providers --limit 20
 needlex analytics failures --limit 20
 needlex analytics daily --limit 30
 needlex analytics export --out /tmp/needlex-analytics-export
+needlex analytics prune --older-than-hours 720 --dry-run --json
+needlex analytics prune --older-than-hours 720 --vacuum --json
 needlex doctor
 needlex support bundle --out /tmp/needlex-support
 ```
@@ -201,8 +203,9 @@ Interpretation rule:
 5. `failures` shows the failure-class mix: blocks, timeouts, missing pages, unsupported content, empty candidates
 6. `daily` tells you whether those numbers are improving or regressing over time
 7. `export` makes the substrate portable for dashboards, audit, and offline analysis
-8. `doctor` verifies the effective local home, DB paths, runtime log health, binary path, active MCP processes, and whether an installed host agent skill matches this build
-9. `support bundle` exports doctor, analytics, runtime log stats/tail, and redacted runtime log files into one diagnostic directory
+8. `prune --older-than-hours N` bounds analytics retention for long-lived per-worker state roots; `--dry-run` reports the removed and remaining counts first, and `--vacuum` is the separate, explicit step that shrinks the file
+9. `doctor` verifies the effective local home, DB paths, runtime log health, binary path, active MCP processes, and whether an installed host agent skill matches this build
+10. `support bundle` exports doctor, analytics, runtime log stats/tail, and redacted runtime log files into one diagnostic directory
 
 Host agent skill rule:
 1. a skill copy installed into a host agent (for example Codex) is a snapshot, not a live link

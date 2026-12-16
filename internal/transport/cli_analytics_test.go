@@ -3,6 +3,7 @@ package transport
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -122,6 +123,66 @@ func TestRunnerAnalyticsStatsAndValueReport(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "analytics_runs.jsonl") || !strings.Contains(stdout.String(), "analytics_value_report.json") {
 		t.Fatalf("unexpected analytics export output: %q", stdout.String())
+	}
+}
+
+func TestRunnerAnalyticsPruneReportsBeforeApplying(t *testing.T) {
+	root := t.TempDir()
+	store := analytics.NewSQLiteStore(root)
+	now := time.Now().UTC()
+	expired := now.Add(-48 * time.Hour)
+	if err := store.AppendRun(context.Background(), analytics.RunRecord{RunID: "expired", StartedAt: expired, CompletedAt: expired, Operation: "read", Surface: "cli"}, []analytics.StageEvent{{RunID: "expired", Stage: "acquire", StartedAt: expired, CompletedAt: expired}}); err != nil {
+		t.Fatalf("AppendRun() error = %v", err)
+	}
+	fresh := now.Add(-time.Hour)
+	if err := store.AppendRun(context.Background(), analytics.RunRecord{RunID: "fresh", StartedAt: fresh, CompletedAt: fresh, Operation: "read", Surface: "cli"}, nil); err != nil {
+		t.Fatalf("AppendRun() error = %v", err)
+	}
+	runner := NewRunner()
+	runner.storeRoot = root
+
+	run := func(args ...string) (int, string, string) {
+		var stdout bytes.Buffer
+		var stderr bytes.Buffer
+		code := runner.Run(append([]string{"analytics", "prune"}, args...), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+
+	if code, _, stderr := run(); code != 2 || !strings.Contains(stderr, "--older-than-hours") {
+		t.Fatalf("prune without a retention window: exit=%d stderr=%q", code, stderr)
+	}
+	code, out, stderr := run("--older-than-hours", "24", "--dry-run", "--json")
+	if code != 0 {
+		t.Fatalf("dry-run exit=%d stderr=%q", code, stderr)
+	}
+	var dry struct {
+		Prune analytics.PruneReport `json:"prune"`
+	}
+	if err := json.Unmarshal([]byte(out), &dry); err != nil || !dry.Prune.DryRun || dry.Prune.RemovedRuns != 1 || dry.Prune.RemovedStageEvents != 1 || dry.Prune.RemainingRuns != 1 {
+		t.Fatalf("unexpected dry-run output: %s (%v)", out, err)
+	}
+	if stats, err := store.Stats(context.Background()); err != nil || stats.RunCount != 2 {
+		t.Fatalf("dry run deleted rows: %+v, %v", stats, err)
+	}
+
+	code, out, stderr = run("--older-than-hours", "24", "--vacuum")
+	if code != 0 {
+		t.Fatalf("prune exit=%d stderr=%q", code, stderr)
+	}
+	for _, want := range []string{"Removed Runs: 1", "Removed Stage Events: 1", "Remaining Runs: 1", "(vacuumed from"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("prune output missing %q: %q", want, out)
+		}
+	}
+	if stats, err := store.Stats(context.Background()); err != nil || stats.RunCount != 1 || stats.StageEventCount != 0 {
+		t.Fatalf("unexpected post-prune stats: %+v, %v", stats, err)
+	}
+
+	var helpOut bytes.Buffer
+	var helpErr bytes.Buffer
+	code = runner.Run([]string{"prune", "-h"}, &helpOut, &helpErr)
+	if code != 0 || !strings.Contains(helpOut.String(), "needlex analytics prune") {
+		t.Fatalf("prune help must point at analytics retention: exit=%d out=%q", code, helpOut.String())
 	}
 }
 

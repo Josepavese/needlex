@@ -20,6 +20,7 @@ type Reports interface {
 	Failures(context.Context, int) ([]FailureRollup, error)
 	Daily(context.Context, int) ([]DailyRollup, error)
 	ExportJSON(context.Context, string) (ExportStats, error)
+	Prune(context.Context, PrunePolicy) (PruneReport, error)
 }
 
 // Store is the composition contract for the local analytics capability.
