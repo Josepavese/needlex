@@ -29,8 +29,7 @@ Evidence: `internal/analytics/store_prune_test.go` (fresh runs kept, dry run
 equals applied report, integrity check, vacuum, concurrent appends and reads
 during a prune) and `TestRunnerAnalyticsPruneReportsBeforeApplying`.
 
-Status: implemented on `main`; the installed channel picks it up with the next
-release.
+Status: closed in v0.1.69.
 
 ## Risk
 

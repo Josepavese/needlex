@@ -13,8 +13,8 @@ Maintenance review: 2026-12-14, against v0.1.67. This index is the status
 surface; the individual files retain their original plans and evidence.
 Closed files are kept for provenance and must not be deleted merely because
 they are old. The GitHub issue queue is a separate surface: #5 (visual
-paint-readiness) was resolved in v0.1.67, #7 (analytics retention) is
-implemented on `main` and awaits a release, and the two Active entries below
+paint-readiness) was resolved in v0.1.67, #7 (analytics retention) was resolved in v0.1.69, and
+the two Active entries below
 remain parked by their own stated gates.
 
 ## Active
@@ -34,7 +34,7 @@ remain parked by their own stated gates.
 8. [Brevo CLI reference header-only read](2026-05-25-brevo-cli-reference-header-only-read.md) — closed as of the 2026-11-15 check against v0.1.52; the reader now returns the Markdown body instead of page chrome.
 9. [Local late-interaction reranker](2026-05-04-01-local-late-interaction-reranker.md) — closed in v0.1.53; bounded reranker retained, model-backed late-interaction promotion declined because the +10 gate was not met.
 10. [Brevo web_query selected unrelated MiniMax docs](2026-05-25-brevo-web-query-selected-minimax.md) — closed in v0.1.53; the unrelated-family regression is fixed, with seedless source precision retained as an experimental residual.
-11. [Analytics retention for long-lived state roots](2026-12-15-analytics-retention.md) — implemented on `main` from GitHub #7 with `needlex analytics prune`; pending the next release for the installed channel.
+11. [Analytics retention for long-lived state roots](2026-12-15-analytics-retention.md) — closed in v0.1.69 with `needlex analytics prune`.
 12. [PDF document reads](2026-11-16-pdf-document-read.md) — closed in v0.1.54; page-aware PDF text for `read`/`web_read`, raw SHA-256, versioned `document.read.v1` coverage/limits contract, distinct document failures, and static proof propagation. OCR remains out of scope.
 
 The two v0.1.52 closures retain their benchmark claim as release-level residual

@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.68
+version: v0.1.69
 description: Use Needle-X to read agent-selected URLs, inspect annotated page images and maps of links, buttons and inputs, and perform one explicit mapped click or type step. Trigger for compact source evidence, visual page orientation, locating controls, checking what a page actually paints, same-site exploration from a verified seed, or choosing between evidence reading, raw downloads and browser interaction.
 ---
 
@@ -177,7 +177,9 @@ the job they do:
    fingerprints and genome files with `older_than_hours` or `all`, or target
    disposable PAL embedding cache files with `embedding_cache: true`. Use
    `dry_run: true` with `embedding_cache` to preview. This is destructive; do
-   not call it during ordinary research.
+   not call it during ordinary research. It does not touch the analytics
+   database: that has its own retention command (`needlex analytics prune`,
+   operator-only CLI).
 10. `memory`: advanced Discovery Memory control. Actions are `stats`,
     `search`, `prune`, `export`, `import`, and `rebuild_index`; use `search`
     only for explicit local recall inspection and `rebuild_index` only after a
@@ -213,6 +215,7 @@ needlex diff trace_a trace_b --json
 needlex prune --older-than-hours 24 --json
 needlex memory stats --json
 needlex analytics stats
+needlex analytics prune --older-than-hours 720 --dry-run --json
 ```
 
 Operator-only CLI surfaces are not part of the normal read loop: `session login`
