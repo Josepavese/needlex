@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.70
+version: v0.1.71
 description: Use Needle-X to read agent-selected URLs, inspect annotated page images and maps of links, buttons and inputs, and perform one explicit mapped click, type or scroll step whose transient page state is rebuilt from the session's journey. Trigger for compact source evidence, visual page orientation, locating controls, checking what a page actually paints, same-site exploration from a verified seed, or choosing between evidence reading, raw downloads and browser interaction.
 ---
 
