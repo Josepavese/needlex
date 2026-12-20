@@ -21,9 +21,9 @@ Questo documento definisce la specifica tecnica e di prodotto di Needle-X come:
 - deterministic-first
 - SLM policy-gated per risoluzione ambiguita'
 
-Obiettivo: aiutare gli agenti a leggere e a orientarsi nel web attraverso contesto semantico compatto, immagini del rendering e mappe di link, bottoni e input. La mappa permette un click o una compilazione esplicita per richiesta, seguiti da una nuova lettura. L'agente ospite governa ricerca, ragionamento e ogni scelta di azione.
+Obiettivo: aiutare gli agenti a leggere e a orientarsi nel web attraverso contesto semantico compatto, immagini del rendering e mappe di link, bottoni e input. La mappa permette un click, una compilazione esplicita o uno scroll per richiesta, seguiti da una nuova lettura. L'agente ospite governa ricerca, ragionamento e ogni scelta di azione.
 
-Il contratto visuale e delle azioni è definito in [Visual evidence](docs/wiki/CLI.md#visual-evidence) e [Dialog sessions](docs/wiki/CLI.md#dialog-sessions-act-on-the-map). Il raster e gli estratti di una risposta condividono il rendering. Ogni azione riapre l'URL memorizzato e rinnova la mappa; lo stato DOM transitorio viene azzerato tra chiamate.
+Il contratto visuale e delle azioni è definito in [Visual evidence](docs/wiki/CLI.md#visual-evidence) e [Dialog sessions](docs/wiki/CLI.md#dialog-sessions-act-on-the-map). Il raster e gli estratti di una risposta condividono il rendering. Ogni azione riapre l'URL memorizzato e prima ricostruisce lo stato DOM transitorio su cui la mappa è stata catturata rigiocando il viaggio registrato dopo l'ultima navigazione (menu aperti, toggle, campi compilati, contenuti caricati allo scroll); la ricevuta del viaggio riporta cosa è stato ricostruito, cosa no e perché.
 
 Principio di output:
 1. la risposta collega contesto compatto, provenienza e, quando richiesti, cattura visuale, mappa dei controlli ed esito del passo

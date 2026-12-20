@@ -12,18 +12,24 @@ import (
 
 // Actions a caller can request on a control of the current map. The map is the
 // authorization boundary: a target is addressable only through the element key
-// it carried, never through a selector or a page expression.
+// it carried, never through a selector or a page expression. Scroll is the one
+// action that targets no control: it moves the viewport by a bounded delta and
+// mutates nothing, the same page primitive the renderer already uses to bring
+// a control into view.
 const (
-	ActionClick = "click"
-	ActionType  = "type"
+	ActionClick  = "click"
+	ActionType   = "type"
+	ActionScroll = "scroll"
 )
 
 // ActionRequest asks the renderer to act on one control before the page is
 // snapshotted. Key is the stable map key; Kind and Name are the stored identity
 // used to refuse a target that changed between the capture and the action.
+// Journey replay re-uses this contract: the recorded step is re-applied and
+// ExpectedURL verifies it lands where it landed before.
 type ActionRequest struct {
 	Action string `json:"action"`
-	Ref    string `json:"ref"`
+	Ref    string `json:"ref,omitempty"`
 	Key    string `json:"key,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 	Name   string `json:"name,omitempty"`
@@ -31,13 +37,20 @@ type ActionRequest struct {
 	// Submit presses Enter after typing, so a form is submitted in the same
 	// page state that received the text. It has no effect on click.
 	Submit bool `json:"submit,omitempty"`
+	// ScrollDY moves the viewport by this many CSS pixels (positive scrolls
+	// down). It has no effect on click or type.
+	ScrollDY int `json:"scroll_dy,omitempty"`
+	// ExpectedURL is set on journey replay steps: the page URL the step landed
+	// on when it was first executed, used to detect that the rebuild diverged.
+	ExpectedURL string `json:"expected_url,omitempty"`
 }
 
 // ActionResult is the dialog receipt: what was clicked, whether the page
 // navigated, and why the action could not be completed when it failed.
 type ActionResult struct {
 	Action     string `json:"action"`
-	Ref        string `json:"ref"`
+	Ref        string `json:"ref,omitempty"`
+	Key        string `json:"key,omitempty"`
 	Kind       string `json:"kind,omitempty"`
 	Name       string `json:"name,omitempty"`
 	MatchedBy  string `json:"matched_by,omitempty"`
@@ -49,7 +62,13 @@ type ActionResult struct {
 	// received focus and how much text it holds after insertion.
 	Focused    string `json:"focused,omitempty"`
 	TextLength int    `json:"text_length,omitempty"`
-	Error      string `json:"error,omitempty"`
+	// ScrollY is the viewport position a scroll action reached.
+	ScrollY float64 `json:"scroll_y,omitempty"`
+	// NotReplayable marks a type action whose text is not retained (a secret
+	// field): the journey records the step but never re-applies it to rebuild
+	// state, and says so instead of silently rebuilding without it.
+	NotReplayable bool   `json:"not_replayable,omitempty"`
+	Error         string `json:"error,omitempty"`
 }
 
 func normalizeActionKind(action string) string {
@@ -58,6 +77,8 @@ func normalizeActionKind(action string) string {
 		return ActionClick
 	case ActionType:
 		return ActionType
+	case ActionScroll:
+		return ActionScroll
 	default:
 		return ""
 	}
@@ -76,8 +97,17 @@ func (r chromiumRenderer) performAction(ctx context.Context, cdp *cdpClient, ses
 	if kind == "" {
 		return nil, fmt.Errorf("action_unsupported: %q", request.Action)
 	}
-	if strings.TrimSpace(request.Ref) == "" {
+	if kind != ActionScroll && strings.TrimSpace(request.Ref) == "" {
 		return nil, errors.New("action_ref_required: an action needs the ref of a captured control")
+	}
+	if kind == ActionScroll && request.ScrollDY == 0 {
+		return nil, errors.New("action_scroll_required: scroll needs a non-zero scroll_dy")
+	}
+	if kind == ActionType && strings.TrimSpace(request.Text) == "" {
+		return nil, errors.New("action_text_required: type needs the text to enter")
+	}
+	if request.Kind == visualKindOff {
+		return nil, fmt.Errorf("action_target_disabled: %s is disabled", strings.TrimSpace(request.Ref))
 	}
 	result := &ActionResult{
 		Action: kind,
@@ -86,75 +116,121 @@ func (r chromiumRenderer) performAction(ctx context.Context, cdp *cdpClient, ses
 		Name:   strings.TrimSpace(request.Name),
 	}
 	defer func() { result.DurationMS = time.Since(started).Milliseconds() }()
-	if request.Kind == visualKindOff {
-		return nil, fmt.Errorf("action_target_disabled: %s is disabled", result.Ref)
+	if err := applyAction(ctx, cdp, sessionID, collector, interceptor, req, *request, kind, result); err != nil {
+		return nil, err
 	}
-	if kind == ActionType && strings.TrimSpace(request.Text) == "" {
-		return nil, errors.New("action_text_required: type needs the text to enter")
-	}
+	return result, nil
+}
+
+// applyAction is the single implementation of one trusted-input step, shared
+// by a live action and by journey replay: resolve the target, bring it into
+// view, hit-test, dispatch, and wait for the application to settle. It fills
+// the receipt and refuses a target that changed kind or lost its editability
+// instead of acting on something else.
+func applyAction(ctx context.Context, cdp *cdpClient, sessionID string, collector *networkCollector, interceptor *fetchInterceptor, req Request, request ActionRequest, kind string, result *ActionResult) error {
 	beforeURL, _ := cdp.evaluateString(ctx, sessionID, `location.href`)
 	result.BeforeURL = beforeURL
-	target, matchedBy, _, _, err := resolveActionTarget(ctx, cdp, sessionID, *request)
+	if kind == ActionScroll {
+		scrollY, err := scrollActionDelta(ctx, cdp, sessionID, request.ScrollDY)
+		if err != nil {
+			return err
+		}
+		result.ScrollY = scrollY
+		collector.markActivity()
+		if settleErr := waitForApplicationSettled(ctx, cdp, sessionID, collector, interceptor, req.NetworkIdle, renderSettleBudget(req.Timeout)); settleErr != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			result.Error = "settle_incomplete: " + settleErr.Error()
+		}
+		result.AfterURL, result.Navigated = actionAfterURL(ctx, cdp, sessionID, beforeURL)
+		return nil
+	}
+	target, matchedBy, _, _, err := resolveActionTarget(ctx, cdp, sessionID, request)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	result.Kind = target.element.Kind
 	result.Name = target.element.Name
+	result.Key = target.element.Key
 	result.MatchedBy = matchedBy
 	if request.Kind != "" && target.element.Kind != request.Kind {
-		return nil, fmt.Errorf("action_target_changed: %s is now %s, not %s", result.Ref, target.element.Kind, request.Kind)
+		return fmt.Errorf("action_target_changed: %s is now %s, not %s", result.Ref, target.element.Kind, request.Kind)
 	}
 	if target.element.Kind == visualKindOff {
-		return nil, fmt.Errorf("action_target_disabled: %s is disabled", result.Ref)
+		return fmt.Errorf("action_target_disabled: %s is disabled", result.Ref)
 	}
 	if kind == ActionType && target.element.Tag == "select" {
-		return nil, fmt.Errorf("action_target_not_editable: %s is a select, not a text field", result.Ref)
+		return fmt.Errorf("action_target_not_editable: %s is a select, not a text field", result.Ref)
 	}
 	metrics, err := measureVisualPage(ctx, cdp, sessionID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := scrollActionTarget(ctx, cdp, sessionID, target.element, metrics); err != nil {
-		return nil, err
+		return err
 	}
-	target, _, _, _, err = resolveActionTarget(ctx, cdp, sessionID, *request)
+	target, _, _, _, err = resolveActionTarget(ctx, cdp, sessionID, request)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := clickActionPoint(ctx, cdp, sessionID, target); err != nil {
-		return nil, err
+		return err
 	}
 	if kind == ActionType {
 		focused, _, editable := actionFocusState(ctx, cdp, sessionID)
 		if !editable {
-			return nil, fmt.Errorf("action_target_not_editable: %s focused %s, which does not accept text", result.Ref, focused)
+			return fmt.Errorf("action_target_not_editable: %s focused %s, which does not accept text", result.Ref, focused)
 		}
 		if err := typeActionText(ctx, cdp, sessionID, request.Text); err != nil {
-			return nil, err
+			return err
 		}
 		result.Focused, result.TextLength, _ = actionFocusState(ctx, cdp, sessionID)
+		if target.element.Type == "password" {
+			result.NotReplayable = true
+		}
 		if request.Submit {
 			if err := submitActionForm(ctx, cdp, sessionID); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 	collector.markActivity()
 	if settleErr := waitForApplicationSettled(ctx, cdp, sessionID, collector, interceptor, req.NetworkIdle, renderSettleBudget(req.Timeout)); settleErr != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return ctx.Err()
 		}
 		result.Error = "settle_incomplete: " + settleErr.Error()
 	}
+	result.AfterURL, result.Navigated = actionAfterURL(ctx, cdp, sessionID, beforeURL)
+	return nil
+}
+
+// actionAfterURL reads the page URL back after a step. A navigation in flight
+// can destroy the execution context briefly, so one retry is allowed.
+func actionAfterURL(ctx context.Context, cdp *cdpClient, sessionID, beforeURL string) (string, bool) {
 	afterURL, urlErr := cdp.evaluateString(ctx, sessionID, `location.href`)
 	if urlErr != nil {
-		// A navigation in flight can destroy the execution context briefly.
 		time.Sleep(150 * time.Millisecond)
 		afterURL, _ = cdp.evaluateString(ctx, sessionID, `location.href`)
 	}
-	result.AfterURL = afterURL
-	result.Navigated = afterURL != "" && afterURL != beforeURL
-	return result, nil
+	return afterURL, afterURL != "" && afterURL != beforeURL
+}
+
+// scrollActionDelta moves the viewport by a bounded delta and reports where
+// it landed. It is the same page mutation the renderer already performs to
+// bring a mapped control into view: scrolling, never a page edit.
+func scrollActionDelta(ctx context.Context, cdp *cdpClient, sessionID string, delta int) (float64, error) {
+	expression := fmt.Sprintf(`(() => { window.scrollBy(0, %d); return window.scrollY || 0; })()`, delta)
+	raw, err := cdp.evaluate(ctx, sessionID, expression, false)
+	if err != nil {
+		return 0, fmt.Errorf("scroll viewport: %w", err)
+	}
+	var scrollY float64
+	if err := json.Unmarshal(raw, &scrollY); err != nil {
+		return 0, fmt.Errorf("decode scroll position: %w", err)
+	}
+	return scrollY, nil
 }
 
 // actionCandidate keeps the DOM selector the collector already computed beside

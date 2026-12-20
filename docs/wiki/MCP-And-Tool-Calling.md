@@ -34,7 +34,7 @@ Current MCP tool set:
 | Tool | Required input | What it does | CLI equivalent |
 | --- | --- | --- | --- |
 | `web_read` | `url` | Turn one URL into compact proof-backed context. `explore: true` starts a dialog and returns `explore.id`; `visual` adds a raster from the same render; PDFs add `document_extraction`; `include_diagnostics: true` opts into bulky detail. | `needlex read` |
-| `web_act` | `session_id`, `action`, `ref` | Exactly one click or type on the current `explore` map, then a fresh read and a new map. `type` also needs `text`; optional `submit: true` presses Enter; optional `viewport_width`/`viewport_height` pin one step's CSS viewport (default: the session's retained viewport). | `needlex act` |
+| `web_act` | `session_id`, `action` | One mapped step on the current `explore` map - `click` a ref, `type` into one (`text` required, optional `submit: true`), or `scroll` the viewport (`scroll_px`) - after rebuilding the session's transient state from its journey; then a fresh read, the `journey` receipt and a new map. `ref` is required for click and type; optional `viewport_width`/`viewport_height` pin one step's CSS viewport (default: the session's retained viewport). | `needlex act` |
 | `web_query` | `goal` | Goal-oriented routing from a verified `seed_url`; `same_site_links` is the normal mode, `off` is exact-page only, and `web_search` is experimental explicit opt-in. | `needlex query` |
 | `web_crawl` | `seed_url` | Bounded link traversal from a seed with `max_pages`, `max_depth`, and `same_domain`. | `needlex crawl` |
 | `web_fetch` | `url` or `urls` | Save original HTTP bytes and linked assets to local paths, with HTTP metadata and SHA-256. `urls` (2-8) runs a bounded parallel batch with one result row per input URL. It does not render. | `needlex fetch` |
@@ -295,12 +295,12 @@ new map:
 ```
 
 1. `ref` is the `eN` label or the phrase `<kind> <position>`: kind is `link`/`collegamento`, `button`/`bottone`/`pulsante`, `input`/`campo`, `js`, `disabled`/`disabilitato`, and position counts controls of that kind in reading order
-2. the action runs inside the render that produces the response, so the reply carries `action` (`ref`, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`) and the next `visual_capture.interactive` map
-3. `action: "type"` requires `text`; `submit: true` presses Enter in the same page state, which is how a search form is submitted
+2. the action runs inside the render that produces the response, after the journey rebuild below, so the reply carries `action` (`ref`, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`), `journey` (the state rebuild receipt) and the next `visual_capture.interactive` map
+3. `action: "type"` requires `text`; `submit: true` presses Enter in the same page state, which is how a search form is submitted; `action: "scroll"` requires `scroll_px`, moves the viewport by that many CSS pixels (positive scrolls down), targets no control, and maps what the scroll revealed
 4. a ref the current map no longer contains fails with `explore_ref_unknown`, an element that vanished from the page with `action_ref_stale`, a changed control with `action_target_changed`, a covered control with `action_target_obscured`; the action never degrades into a static DOM dump
-5. each call reopens the stored URL, so DOM state not represented in the URL (open menus, toggles, typed text) is not carried to the next call; navigation and form submits are
+5. each call reopens the stored URL and first rebuilds the transient DOM state the map was captured in (open menus, toggles, typed fields, lazy-loaded content) by replaying the journey recorded after the last navigation; the `journey` receipt reports `rebuilt: full|partial` with what was skipped and why, a step whose text is not retained (a secret field) is not replayed and marks the rebuild partial, and a replayed step that lands on a different URL than before stops the rebuild with `journey_diverge` instead of faking state the agent never saw
 6. a link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the frame's new content
-7. session files live under the state root (`explore/`), are private to the user, expire after 7 days and keep the last 50 steps
+7. session files live under the state root (`explore/`), are private to the user, expire after 7 days and keep a bounded journey journal (200 steps), inspected with `needlex journey <session-id>` or the full `web_act` diagnostics
 8. a responsive dialog keeps the CSS viewport of its creating read (recorded from the effective viewport of the capture); `viewport_width`/`viewport_height` pin a different bounded size for one step, which the session then retains
 
 ## Mapping

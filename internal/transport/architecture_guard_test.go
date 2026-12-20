@@ -216,6 +216,7 @@ func TestTransportStoreImportsAreExplicitlyScoped(t *testing.T) {
 		"mcp_tools.go":   {},
 		"cli_prune.go":   {},
 		"explore.go":     {}, // the dialog handle's URL scopes the act session
+		"cli_journey.go": {}, // journey inspection reads the dialog journal
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {

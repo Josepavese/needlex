@@ -8,7 +8,7 @@
 
 This local web harness runs through MCP or the CLI. The host agent owns search, reasoning and the choice of each next step. Needle-X supplies evidence, visual orientation and the controls that make that step possible.
 
-![Needle-X workflow. Read a selected URL, inspect text and a visual control map, choose one mapped click or type action, then inspect the fresh page and map.](docs/assets/research-workflow.svg)
+![Needle-X workflow. Read a selected URL, inspect text and a visual control map, choose one mapped click, type or scroll action, then inspect the fresh page and map.](docs/assets/research-workflow.svg)
 
 > [!NOTE]
 > **Alpha.** CLI, MCP and output contracts are evolving. Pin a release for integrations that depend on a specific schema.
@@ -53,7 +53,7 @@ needlex act "$handle" --type "$field" --text "Needle-X" --enter --json
 
 The test form returns **Received!**. The response records the action and returns fresh page evidence and a new map. A mapped button or link can also be clicked with `needlex act "$handle" --click "$ref" --json`.
 
-Each action request performs one `click` or `type` step. A type step can include Enter to submit a form. Each call reopens the stored URL, so navigation can carry forward while open menus, toggles and other transient DOM state are reset. Choose the next action from the latest map. [Dialog sessions and action limits](docs/wiki/CLI.md#dialog-sessions-act-on-the-map)
+Each action request performs one `click`, `type` or `scroll` step. A type step can include Enter to submit a form; a scroll step moves the viewport to reach feed content and targets no control. Each call reopens the stored URL and first rebuilds the transient page state the map was captured in by replaying the journey recorded since the last navigation (open menus, toggles, typed fields, lazy-loaded content), so multi-step dialogs carry forward across calls; the journey receipt reports what was rebuilt, what was skipped and why. Choose the next action from the latest map. [Dialog sessions and action limits](docs/wiki/CLI.md#dialog-sessions-act-on-the-map)
 
 ## Compile evidence for research
 

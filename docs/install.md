@@ -201,11 +201,29 @@ needlex doctor
 
 ## Local Footprint
 
-An install keeps local state under `NEEDLEX_HOME`. On a machine with little free space the useful numbers are:
+An install keeps local state under `NEEDLEX_HOME`. Measured envelope (linux64,
+2026-12-20), disk:
 
-1. render browser: roughly 260 MB per Chrome for Testing version, under `<state-root>/browsers/`
-2. traces and proofs: grow with every read, under `<state-root>/traces/` and `<state-root>/proofs/`
-3. embedding cache: reusable vectors, under `<state-root>/data/embeddings/cache`
+1. render browser: one version directory per payload family under `<state-root>/browsers/`; 282 MB measured for a single Chrome for Testing `chrome-headless-shell` linux64 version
+2. embedding model: 621 MB for `embeddinggemma:latest`, held by Ollama in its own model store, not under `NEEDLEX_HOME`
+3. traces and proofs: grow with every read, under `<state-root>/traces/` and `<state-root>/proofs/`
+4. embedding cache: reusable vectors, under `<state-root>/data/embeddings/cache`
+
+RAM while working:
+
+1. Ollama daemon idles at roughly 21 MB; the embedding model is resident only while embedding calls run and unloads afterwards
+2. a render runs one browser process at a time (`render.max_concurrency=1` default) with a sampled peak around 200 MB of process-tree PSS
+3. CLI renders use a per-render browser lifetime: N parallel CLI processes mean N browsers, so parallel runs serialize through `render.max_concurrency` or share one MCP server instead
+
+Browser payload retention: every install retires superseded render browser
+payload versions and keeps only the version the PAL SSOT config points at, so
+`<state-root>/browsers/` stays at one version per family. The same retention is
+available as operator maintenance:
+
+```bash
+needlex prune --browser-payloads --dry-run   # report superseded payload versions
+needlex prune --browser-payloads             # remove them
+```
 
 Reclaiming space without losing configuration:
 
@@ -213,9 +231,14 @@ Reclaiming space without losing configuration:
 needlex prune --older-than-hours 48   # drop older traces, proofs and derived state
 needlex analytics prune --older-than-hours 720 --vacuum   # bound the analytics database
 needlex prune --embedding-cache       # drop cached embeddings; they are recomputed on demand
+needlex prune --browser-payloads      # drop superseded render browser payload versions
 ```
 
-The installer replaces the render browser when it installs a newer one; superseded browser versions under `<state-root>/browsers/` are left in place and can be removed manually, keeping only the version `needlex doctor` reports as `browser=`.
+Small machines and shared hosts:
+
+1. the semantic endpoint is provider-neutral: point `NEEDLEX_SEMANTIC_EMBEDDING_URL` (or `semantic.embedding_url`) at one shared local/no-key embedding service and every machine drops its own model copy; `NEEDLEX_INSTALL_SKIP_SEMANTIC_PREREQS=1` skips the local Ollama setup entirely
+2. `OLLAMA_KEEP_ALIVE` bounds how long the embedding model stays resident after its last call; `OLLAMA_MAX_LOADED_MODELS=1` bounds concurrent resident models
+3. `render.max_concurrency` is the render serialization knob; a configuration with zero concurrency is rejected, never interpreted as unlimited
 
 ## Re-running the installer
 

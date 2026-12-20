@@ -1,7 +1,7 @@
 ---
 name: needlex-web-retrieval
 version: v0.1.70
-description: Use Needle-X to read agent-selected URLs, inspect annotated page images and maps of links, buttons and inputs, and perform one explicit mapped click or type step. Trigger for compact source evidence, visual page orientation, locating controls, checking what a page actually paints, same-site exploration from a verified seed, or choosing between evidence reading, raw downloads and browser interaction.
+description: Use Needle-X to read agent-selected URLs, inspect annotated page images and maps of links, buttons and inputs, and perform one explicit mapped click, type or scroll step whose transient page state is rebuilt from the session's journey. Trigger for compact source evidence, visual page orientation, locating controls, checking what a page actually paints, same-site exploration from a verified seed, or choosing between evidence reading, raw downloads and browser interaction.
 ---
 
 # Needle-X Web Retrieval
@@ -58,7 +58,7 @@ Use Needle-X when the task needs:
 Do not rely on Needle-X alone when the task needs:
 
 1. computed CSS values, exact coordinates, or rendered styling rules; capture shows the result, not the cascade
-2. multi-step widget flows: drag, hover-only menus, canvas or map input, or state that must persist across calls; a single mapped click or type step is supported, autonomous interaction is not
+2. drag, hover-only menus, canvas or map input, or fully autonomous interaction; mapped click, type and scroll steps carry multi-level menus and multi-step widget flows across calls via journey rebuild, but nothing beyond those primitives
 3. login-gated content without caller-provided credentials, paywalled state, cart/session state, or user-specific pages; when the caller owns a session, pass it explicitly instead of escalating
 4. exact asset bytes when the runtime does not advertise `web_fetch`
 5. legal/compliance-grade full-document review where omitted text is unacceptable
@@ -301,7 +301,7 @@ Anti-overclaim checklist:
 Escalate beyond Needle-X when:
 
 1. the user asks for computed CSS or exact pixel measurements; `visual` proves appearance, not the cascade
-2. the page is heavily interactive or JavaScript-driven and Needle-X returns only shell text; a single mapped click or type step is available, but multi-step flows, drag, hover-only controls and canvas input stay out of scope
+2. the page is heavily interactive or JavaScript-driven and Needle-X returns only shell text; mapped click, type and scroll steps with journey rebuild are available, but drag, hover-only controls and canvas input stay out of scope
 3. the compact packet lacks the field, row, code block, or asset the user asked about
 4. proof references are absent for a claim that needs verification
 5. `uncertainty` is high or the extracted evidence does not support the task
@@ -364,12 +364,12 @@ Every actionable control inside the capture is outlined on the image in its kind
 When the shortest path to the content is the page's own control, use a dialog step instead of escalating:
 
 1. `web_read` with `explore: true` (CLI `--explore`) returns `explore.id`, the session URL, `refs` and `steps`. The map in that response is the authorization for the step.
-2. `web_act` (CLI `needlex act <id>`) performs exactly one step: `click` a mapped control or `type` into a mapped input. `ref` is `eN` or the phrase `<kind> <position>`: `link`/`collegamento`, `button`/`bottone`/`pulsante`, `input`/`campo`, `js`, `disabled`/`disabilitato`; position counts that kind in reading order, so `bottone 1` need not be `e1`.
-3. `type` needs `text`; `submit: true` (CLI `--enter`) presses Enter in the same page state, which is how a search form is submitted. Without it, typed text exists only until the next call reopens the page.
-4. The reply carries `action` (`ref` resolved, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`) and a fresh read with a new map. Use the new refs for the next step; the old ones are stale.
-5. Each call reopens the stored URL: navigation and form submits persist, transient DOM state (open menus, toggles, autocomplete lists) does not. A link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the new frame content.
+2. `web_act` (CLI `needlex act <id>`) performs exactly one step: `click` a mapped control, `type` into a mapped input, or `scroll` the viewport (`scroll_px`, CLI `--scroll PX`; it targets no control and maps what the scroll revealed). `ref` is `eN` or the phrase `<kind> <position>`: `link`/`collegamento`, `button`/`bottone`/`pulsante`, `input`/`campo`, `js`, `disabled`/`disabilitato`; position counts that kind in reading order, so `bottone 1` need not be `e1`.
+3. `type` needs `text`; `submit: true` (CLI `--enter`) presses Enter in the same page state, which is how a search form is submitted. Typed text is retained only as journey state: a password field is never retained and its step is not replayed.
+4. The reply carries `action` (`ref` resolved, `kind`, `name`, `matched_by`, `before_url`, `after_url`, `navigated`, `duration_ms`), `journey` (the state rebuild receipt) and a fresh read with a new map. Use the new refs for the next step; the old ones are stale.
+5. Each call reopens the stored URL and first rebuilds the transient DOM state the map was captured in (open menus, toggles, typed fields, lazy-loaded content) by replaying the journey recorded after the last navigation, so multi-step dialogs without URL changes carry forward across calls - and across process restarts, since the journey lives in the session file. `journey.rebuilt` is `full` or `partial` with the reason; a replayed step landing on a different URL stops the rebuild (`journey_diverge`). A link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the new frame content.
 6. Failures are explicit and never degrade into a static read: `explore_ref_unknown` (the ref is not in the current map, typically after the map was replaced), `action_ref_stale` (the element vanished from the page after the map), `action_target_changed` (control changed kind), `action_target_obscured` (covered at every sampled point), `action_target_disabled`, `action_target_not_editable`, plus session errors such as `explore_session_conflict`. If a step fails, re-read the page rather than guessing another ref.
-7. The handle is safe to keep for the task: sessions are private files under the state root, expire after 7 days, keep the last 50 steps, and store no credentials. The page is fetched again with the caller's session on each step.
+7. The handle is safe to keep for the task: sessions are private files under the state root, expire after 7 days, keep a bounded journey journal (200 steps), and store no credentials. The page is fetched again with the caller's session on each step. `needlex journey <id>` (CLI) shows the recorded trace.
 8. Do not script long autonomous sequences: verify the returned map or text between steps, and stop when the objective is met or the map no longer offers the control.
 
 Use visual evidence to confirm a verdict, not to replace reading: the raster proves what the page shows, while chunks, proof spans and `signals` prove what the text says.

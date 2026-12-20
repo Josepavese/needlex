@@ -126,6 +126,13 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 	if err := interceptor.takeError(); err != nil {
 		return Page{}, err
 	}
+	var replay *ReplayResult
+	if len(req.Replay) > 0 {
+		// Journey replay rebuilds the transient state the action's map was
+		// captured in. It runs after the page settles and before the action,
+		// and reports what it could not rebuild instead of hiding it.
+		replay = r.replayJourney(ctx, cdp, sessionID, collector, interceptor, req)
+	}
 	var action *ActionResult
 	if req.Action != nil {
 		action, err = r.performAction(ctx, cdp, sessionID, collector, interceptor, req)
@@ -174,6 +181,7 @@ func (r chromiumRenderer) renderWithCDP(ctx context.Context, req Request) (page 
 		NetworkStats:     networkStats,
 		Visual:           visual,
 		Action:           action,
+		Replay:           replay,
 	}, nil
 }
 

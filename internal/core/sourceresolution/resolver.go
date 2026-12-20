@@ -40,6 +40,9 @@ type Request struct {
 	Visual rendering.VisualRequest
 	// Action acts on one control of the visual map during that render.
 	Action *rendering.ActionRequest
+	// Replay re-applies the dialog journey steps that rebuild the transient
+	// page state the action's map was captured in.
+	Replay []rendering.ActionRequest
 }
 
 type Resolver struct {

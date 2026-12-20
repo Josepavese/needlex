@@ -19,9 +19,12 @@ Acquire -> AgentReadableResolve -> Reduce -> RenderIfNeeded -> Segment -> Extrac
 ```
 
 Visual reads add a raster and an interactive map from the same render as the
-text. Explore sessions retain the current URL and map. An explicit act request
-reopens that URL, resolves a mapped target, performs one step and returns fresh
-text, pixels and references. Transient DOM state is reset between requests.
+text. Explore sessions retain the current URL, the map and the journey of
+steps that led there. An explicit act request reopens that URL, rebuilds the
+transient page state the map was captured in by replaying the journey steps
+after the last navigation, resolves a mapped target, performs one step and
+returns fresh text, pixels and references, with a receipt of what the rebuild
+could and could not restore.
 [Visual and action contracts](wiki/CLI.md#visual-evidence)
 
 ## Current Internal Responsibilities
@@ -231,12 +234,13 @@ Visual evidence is captured from the same CDP session that produced the text:
 12. a destinationless `role=link` or `href="#"` control is classified `js`, so a `link` kind always means a click that can navigate
 
 Dialog sessions are the action surface:
-1. `read --explore` stores the capture's map and URL under the state root (`store.ExploreStore`, private files, 7-day TTL, 50 steps) and returns an opaque `exp_…` handle; later reads with the same handle continue the dialog
+1. `read --explore` stores the capture's map, URL and journey under the state root (`store.ExploreStore`, private files, 7-day TTL, bounded 200-step journal) and returns an opaque `exp_…` handle; later reads with the same handle continue the dialog
 2. `act` loads the handle, resolves the ref to a target (phrase `kind position` or `eN`), and forces a required render so an action can never degrade into a static DOM dump
-3. the renderer resolves the target by its stable DOM-path key with a unique `kind+name` fallback, scrolls it into view, hit-tests the point, dispatches trusted `Input.dispatchMouseEvent`/`Input.dispatchKeyEvent`/`Input.insertText`, and only then snapshots the page and captures the new map
-4. `type` selects the field, inserts text and optionally presses Enter in the same page state, because the next CLI call reopens the URL and transient DOM state would be gone
-5. a stale ref, a changed control kind, a disabled target, a covered point or an unsupported action fails with a specific error; the response never substitutes a read for a failed action
-6. the action receipt (`action`) and the next map are carried by the same packet, so the caller's authorization for step N+1 is the map step N returned
+3. before acting, the renderer rebuilds the transient page state the map was captured in (`rendering.replayJourney`): it re-applies the journey steps after the last navigation milestone, re-resolving each against the fresh page, skipping what no longer resolves with its reason, and stopping with `journey_diverge` when a step lands on a different URL than it did before
+4. the renderer resolves the target by its stable DOM-path key with a unique `kind+name` fallback, scrolls it into view, hit-tests the point, dispatches trusted `Input.dispatchMouseEvent`/`Input.dispatchKeyEvent`/`Input.insertText` (or a bounded `scrollBy` for `scroll`), and only then snapshots the page and captures the new map
+5. `type` selects the field, inserts text and optionally presses Enter in the same page state; `scroll` moves the viewport to reach feed content and targets no control
+6. a stale ref, a changed control kind, a disabled target, a covered point or an unsupported action fails with a specific error; the response never substitutes a read for a failed action
+7. the action receipt (`action`), the state rebuild receipt (`journey`) and the next map are carried by the same packet, so the caller's authorization for step N+1 is the map step N returned
 
 Trace and packet contract for capture:
 1. the `render` stage records `visual_mode`, `visual_capture`, `visual_complete`, `visual_path` and, when present, `visual_capped_by` and `visual_error`

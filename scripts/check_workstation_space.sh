@@ -25,6 +25,7 @@ MAX_LARGE_FILE_MB="${MAX_LARGE_FILE_MB:-10}"
 MAX_DIST_MB="${MAX_DIST_MB:-200}"
 MAX_IMPROVEMENTS_MB="${MAX_IMPROVEMENTS_MB:-12}"
 MAX_LOCAL_STATE_MB="${MAX_LOCAL_STATE_MB:-128}"
+MAX_BROWSERS_MB="${MAX_BROWSERS_MB:-600}"
 
 fail=0
 note() { echo "NOTE: $*"; }
@@ -118,6 +119,17 @@ if device_checks_enabled; then
 
   if [ -n "${NEEDLEX_HOME:-}" ] && [ -d "${NEEDLEX_HOME}" ]; then
     echo "SPACE_PAL_MB=$(mb_of "${NEEDLEX_HOME}")"
+  fi
+
+  browsers_root="${NEEDLEX_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/needlex}/browsers"
+  if [ -d "$browsers_root" ]; then
+    browsers_mb="$(mb_of "$browsers_root")"
+    if [ "${browsers_mb:-0}" -gt "$MAX_BROWSERS_MB" ]; then
+      bad "render browser payloads hold ${browsers_mb} MB (limit ${MAX_BROWSERS_MB} MB) at ${browsers_root}:"
+      printf '  reclaim with: needlex prune --browser-payloads\n'
+    else
+      echo "SPACE_BROWSERS_MB=${browsers_mb}"
+    fi
   fi
 else
   note "device checks skipped (CI or NEEDLEX_SKIP_DEVICE_CHECKS=1)"

@@ -138,7 +138,7 @@ func TestExploreSessionRetainsTheEffectiveViewport(t *testing.T) {
 		Visual:   &rendering.VisualCapture{Capture: "viewport", Interactive: &rendering.VisualInteractive{Elements: []rendering.VisualElement{{Ref: "e1", Kind: "button"}}}},
 		Action:   &rendering.ActionResult{Action: "click", Ref: "e1"},
 	}
-	if err := service.completeExploreAction(response, session); err != nil {
+	if err := service.completeExploreAction(response, session, nil, journeyState{}); err != nil {
 		t.Fatalf("completeExploreAction: %v", err)
 	}
 	session, _ = service.explore.Load(session.ID)
@@ -151,7 +151,7 @@ func TestExploreSessionRetainsTheEffectiveViewport(t *testing.T) {
 		Visual:   &rendering.VisualCapture{Capture: "viewport", ViewportWidth: 1440, ViewportHeight: 900, Interactive: &rendering.VisualInteractive{Elements: []rendering.VisualElement{{Ref: "e1", Kind: "button"}}}},
 		Action:   &rendering.ActionResult{Action: "click", Ref: "e1"},
 	}
-	if err := service.completeExploreAction(response, session); err != nil {
+	if err := service.completeExploreAction(response, session, nil, journeyState{}); err != nil {
 		t.Fatalf("completeExploreAction override: %v", err)
 	}
 	session, _ = service.explore.Load(session.ID)
@@ -167,5 +167,64 @@ func TestExplorePageURLFallsBackToTheDocumentURL(t *testing.T) {
 	}
 	if got := explorePageURL(&ReadResponse{}, "https://fallback"); got != "https://fallback" {
 		t.Fatalf("explorePageURL fallback = %q", got)
+	}
+}
+
+func TestJourneyReplayStepsMapTheLiveChain(t *testing.T) {
+	session := store.ExploreSession{
+		Steps: []store.ExploreStep{
+			{Action: "click", Ref: "e1", Key: "k1", Kind: "link", Name: "Docs", Navigated: true, Replay: true, ToURL: "https://example.com/docs"},
+			{Action: "type", Ref: "e2", Key: "k2", Kind: "input", Name: "Password", Text: "segreto", Replay: false, ToURL: "https://example.com/docs"},
+			{Action: "click", Ref: "e3", Key: "k3", Kind: "button", Name: "Open menu", Replay: true, ToURL: "https://example.com/docs"},
+			{Action: "scroll", ScrollDY: 800, Replay: true, ToURL: "https://example.com/docs"},
+		},
+	}
+	steps, partial := journeyReplaySteps(session)
+	if len(steps) != 2 {
+		t.Fatalf("replay steps = %+v, want the chain without the retained-secret step", steps)
+	}
+	if steps[0].Key != "k3" || steps[0].ExpectedURL != "https://example.com/docs" {
+		t.Fatalf("replay step = %+v, want the resolved identity and landing URL", steps[0])
+	}
+	if steps[1].Action != rendering.ActionScroll || steps[1].ScrollDY != 800 {
+		t.Fatalf("replay step = %+v, want the recorded scroll delta", steps[1])
+	}
+	if !strings.Contains(partial, "not replayable") {
+		t.Fatalf("partial = %q, want the dropped secret step reported", partial)
+	}
+
+	session = store.ExploreSession{
+		JourneyTruncated: true,
+		Steps:            []store.ExploreStep{{Action: "click", Ref: "e1", Replay: true}},
+	}
+	_, partial = journeyReplaySteps(session)
+	if !strings.Contains(partial, "bound") {
+		t.Fatalf("partial = %q, want the journal bound reported", partial)
+	}
+}
+
+func TestPrepareExploreActionScrollTargetsNoControl(t *testing.T) {
+	service := &Service{explore: store.NewExploreStore(t.TempDir())}
+	saved, err := service.explore.Save(store.ExploreSession{
+		URL:      "https://example.com",
+		Elements: []store.ExploreElement{{Ref: "e1", Kind: "button", Name: "Go"}},
+	})
+	if err != nil {
+		t.Fatalf("save session: %v", err)
+	}
+	req := &ReadRequest{SessionID: saved.ID, Action: &rendering.ActionRequest{Action: rendering.ActionScroll, ScrollDY: 400}}
+	if _, _, err := service.prepareExploreAction(req); err != nil {
+		t.Fatalf("prepareExploreAction scroll: %v", err)
+	}
+	if req.Action.Action != rendering.ActionScroll || req.Action.ScrollDY != 400 {
+		t.Fatalf("action = %+v, want the scroll carried through", req.Action)
+	}
+	if req.RenderMode != "required" || req.URL != "https://example.com" {
+		t.Fatalf("request = url=%q render=%q, want the session page rendered", req.URL, req.RenderMode)
+	}
+
+	req = &ReadRequest{SessionID: saved.ID, Action: &rendering.ActionRequest{Action: rendering.ActionClick, Ref: "e9"}}
+	if _, _, err := service.prepareExploreAction(req); err == nil || !strings.Contains(err.Error(), "explore_ref_unknown") {
+		t.Fatalf("unknown ref error = %v, want explore_ref_unknown", err)
 	}
 }

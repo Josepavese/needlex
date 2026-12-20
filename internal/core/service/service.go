@@ -37,6 +37,9 @@ type ReadRequest struct {
 	SessionID string
 	// Action is executed on the stored map before the page is read.
 	Action *rendering.ActionRequest
+	// Replay carries the journey steps whose transient page state is rebuilt
+	// before Action, so the action lands in the map it was chosen from.
+	Replay []rendering.ActionRequest
 }
 
 type ReadResponse struct {
@@ -51,6 +54,7 @@ type ReadResponse struct {
 	Visual             *rendering.VisualCapture `json:"visual_capture,omitempty"`
 	Explore            *ExploreView             `json:"explore,omitempty"`
 	Action             *rendering.ActionResult  `json:"action,omitempty"`
+	Journey            *rendering.ReplayResult  `json:"journey,omitempty"`
 	acquisitionPage    *pipeline.RawPage
 	acquisitionBudget  *time.Duration
 }
@@ -125,10 +129,11 @@ func (s *Service) SetWebDiscoverBaseURL(baseURL string) {
 
 func (s *Service) Read(ctx context.Context, req ReadRequest) (ReadResponse, error) {
 	var session store.ExploreSession
+	var journey journeyState
 	continuing := strings.TrimSpace(req.SessionID) != ""
 	if continuing {
 		var err error
-		session, err = s.prepareExploreAction(&req)
+		session, journey, err = s.prepareExploreAction(&req)
 		if err != nil {
 			return ReadResponse{}, err
 		}
@@ -138,7 +143,7 @@ func (s *Service) Read(ctx context.Context, req ReadRequest) (ReadResponse, erro
 		return response, err
 	}
 	if continuing {
-		if err := s.completeExploreAction(&response, session); err != nil {
+		if err := s.completeExploreAction(&response, session, req.Action, journey); err != nil {
 			return response, err
 		}
 	} else if req.Explore {
@@ -247,6 +252,7 @@ func (s *Service) read(ctx context.Context, req ReadRequest) (ReadResponse, erro
 		Replay:             replay,
 		Visual:             rawPage.Visual,
 		Action:             rawPage.Action,
+		Journey:            rawPage.Replay,
 	}
 	if err := response.Validate(); err != nil {
 		return ReadResponse{}, err

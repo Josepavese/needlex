@@ -103,6 +103,42 @@ type compactReadOutput struct {
 	VisualCapture      *rendering.VisualCapture `json:"visual_capture,omitempty"`
 	Explore            *coreservice.ExploreView `json:"explore,omitempty"`
 	Action             *rendering.ActionResult  `json:"action,omitempty"`
+	Journey            *compactJourney          `json:"journey,omitempty"`
+}
+
+// compactJourney is the state-rebuild receipt an agent acts on: whether the
+// transient page state the map was captured in is actually there, and what is
+// missing when it is not. Per-step detail stays in the full payload.
+type compactJourney struct {
+	Rebuilt     string   `json:"rebuilt"`
+	Replayed    int      `json:"replayed"`
+	Skipped     int      `json:"skipped"`
+	Diverged    bool     `json:"diverged,omitempty"`
+	Partial     string   `json:"partial,omitempty"`
+	SkippedRefs []string `json:"skipped_refs,omitempty"`
+}
+
+func compactJourneyFor(journey *rendering.ReplayResult) *compactJourney {
+	if journey == nil {
+		return nil
+	}
+	rebuilt := "full"
+	if journey.Diverged || journey.Skipped > 0 || journey.Partial != "" {
+		rebuilt = "partial"
+	}
+	out := &compactJourney{
+		Rebuilt:  rebuilt,
+		Replayed: journey.Replayed,
+		Skipped:  journey.Skipped,
+		Diverged: journey.Diverged,
+		Partial:  journey.Partial,
+	}
+	for _, step := range journey.Steps {
+		if step.Outcome != rendering.ReplayOutcomeOK && step.Ref != "" {
+			out.SkippedRefs = append(out.SkippedRefs, step.Ref)
+		}
+	}
+	return out
 }
 
 type compactQueryOutput struct {
@@ -165,6 +201,7 @@ func compactReadResponse(resp coreservice.ReadResponse) compactReadOutput {
 		VisualCapture:      resp.Visual,
 		Explore:            resp.Explore,
 		Action:             resp.Action,
+		Journey:            compactJourneyFor(resp.Journey),
 	}
 }
 

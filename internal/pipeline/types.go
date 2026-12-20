@@ -59,6 +59,9 @@ type RawPage struct {
 	Visual *rendering.VisualCapture
 	// Action is the receipt of the map action executed before this snapshot.
 	Action *rendering.ActionResult
+	// Replay reports how the dialog's transient page state was rebuilt before
+	// that action, or nil when nothing needed rebuilding.
+	Replay *rendering.ReplayResult
 }
 
 func IsHTMLLikeRawPage(page RawPage) bool {

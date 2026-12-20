@@ -64,12 +64,13 @@ Regola per `visual_capture`:
 14. `scripted: true` deriva da listener reali (click/pointer) interrogati nel browser per i controlli non nativi, non dalla sola presenza di `onclick`; un `role=link` o `href="#"` senza destinazione e' classificato `js`
 15. `interactive` attraversa shadow root aperte e iframe same-origin: un controllo dentro un componente o dentro un frame compare nella stessa mappa con coordinate pagina corrette
 
-Regola per `action` e `explore`:
-1. `explore` compare solo quando la lettura e' stata aperta con `--explore` (CLI) o `explore: true` (MCP): riporta `id`, `url`, `refs`, `steps`, `created_at`, `updated_at`
-2. `action` compare solo su un passo `act`: riporta `action` (`click`/`type`), `ref` risolto, `kind`, `name`, `matched_by` (`key` o `kind+name`), `before_url`, `after_url`, `navigated`, `duration_ms` e, per `type`, `focused` e `text_length`
-3. `navigated` confronta l'URL top-level: un link dentro un iframe same-origin naviga il frame, quindi puo' restare `false` mentre la nuova mappa mostra il contenuto cambiato
-4. un ref che la mappa corrente non contiene più fallisce con `explore_ref_unknown`, un elemento sparito dalla pagina con `action_ref_stale`, un controllo cambiato con `action_target_changed`, un controllo coperto con `action_target_obscured`; un'azione fallita non degrada in una lettura statica
-5. i ref vengono rinumerati a ogni risposta: la mappa restituita e' l'autorizzazione per il passo successivo
+Regola per `action`, `journey` e `explore`:
+1. `explore` compare solo quando la lettura e' stata aperta con `--explore` (CLI) o `explore: true` (MCP): riporta `id`, `url`, `refs`, `steps`, `milestones` (navigazioni raggiunte), `chain` (step che il prossimo `act` ricostruisce), `created_at`, `updated_at`
+2. `action` compare solo su un passo `act`: riporta `action` (`click`/`type`/`scroll`), `ref` risolto, `key` (hash stabile del percorso DOM), `kind`, `name`, `matched_by` (`key` o `kind+name`), `before_url`, `after_url`, `navigated`, `duration_ms`, per `type` `focused` e `text_length` (e `not_replayable` quando il campo e' segreto e il testo non viene conservato), per `scroll` `scroll_y`
+3. `journey` compare quando c'e' stato stato transitorio da ricostruire prima dell'azione: `rebuilt` (`full`/`partial`), `replayed`, `skipped`, `diverged`, `partial` (il motivo della ricostruzione incompleta) e nei payload full gli esiti per step; un passo che ricade su un URL diverso da quello registrato ferma la ricostruzione con motivo `journey_diverge`
+4. `navigated` confronta l'URL top-level: un link dentro un iframe same-origin naviga il frame, quindi puo' restare `false` mentre la nuova mappa mostra il contenuto cambiato
+5. un ref che la mappa corrente non contiene più fallisce con `explore_ref_unknown`, un elemento sparito dalla pagina con `action_ref_stale`, un controllo cambiato con `action_target_changed`, un controllo coperto con `action_target_obscured`; un'azione fallita non degrada in una lettura statica
+6. i ref vengono rinumerati a ogni risposta: la mappa restituita e' l'autorizzazione per il passo successivo
 
 Regola per `evidence`:
 1. il campo compare solo quando l'estrazione e' insufficiente, mai sulle pagine ordinarie

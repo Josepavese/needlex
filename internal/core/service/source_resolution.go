@@ -32,5 +32,6 @@ func sourceResolutionRequest(req ReadRequest) sourceresolution.Request {
 		AgentReadableMode: req.AgentReadableMode,
 		Visual:            req.Visual,
 		Action:            req.Action,
+		Replay:            req.Replay,
 	}
 }

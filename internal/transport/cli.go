@@ -118,6 +118,8 @@ func (r Runner) Run(args []string, stdout, stderr io.Writer) (exitCode int) {
 		return r.runRead(args[1:], stdout, stderr)
 	case "act":
 		return r.runAct(args[1:], stdout, stderr)
+	case "journey":
+		return r.runJourney(args[1:], stdout, stderr)
 	case "replay":
 		return r.runReplay(args[1:], stdout, stderr)
 	case "diff":
@@ -261,7 +263,8 @@ func writeRootUsage(w io.Writer) {
   needlex crawl <seed-url> [--json] [--json-mode compact|full] [--config path] [--profile name] [--max-pages N] [--max-depth N] [--same-domain] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]
   needlex query <seed-url> --goal text [--assertion statement] [--observe-acquisition] [--json] [--json-mode compact|full] [--config path] [--profile name] [--user-agent ua] [--discovery same_site_links|off] [--retrieval-effort name] [--render auto|off|required] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]
   needlex read <url> [--explore] [--json] [--json-mode compact|full] [--config path] [--objective text] [--assertion statement] [--observe-acquisition] [--profile name] [--user-agent ua] [--retrieval-effort name] [--render auto|off|required] [--visual viewport|full|region] [--visual-region X,Y,W,H] [--visual-selector CSS] [--visual-annotate elements|off] [--visual-tiles=false] [--visual-ready CSS] [--visual-ready-timeout MS] [--visual-layout] [--viewport-width PX] [--viewport-height PX] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]
-  needlex act <session-id> (--click REF | --type REF --text TEXT [--enter]) [--json] [--json-mode compact|full] [--config path] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]
+  needlex act <session-id> (--click REF | --type REF --text TEXT [--enter] | --scroll PX) [--json] [--json-mode compact|full] [--config path] [--viewport-width PX] [--viewport-height PX] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]
+  needlex journey <session-id> [--json]
   `+downloadUsage+`
   needlex replay <trace-id> [--json]
   needlex diff <trace-a> <trace-b> [--json]
@@ -271,7 +274,7 @@ func writeRootUsage(w io.Writer) {
   needlex config <path|show|init|set> [args]
   needlex logs <path|stats|tail> [args]
   needlex support bundle --out DIR [args]
-  needlex prune (--all | --older-than-hours N | --embedding-cache) [--dry-run] [--json]
+  needlex prune (--all | --older-than-hours N | --embedding-cache | --browser-payloads) [--dry-run] [--json]
   needlex mcp [--help]
   needlex tool-catalog --provider openai|anthropic [--strict]
   needlex session login --profile DIR --url URL [--session PATH] [--browser PATH] [--profile-name Default] [--credentials-file PATH] [--render-cookie-origin ORIGIN]... [--config PATH]

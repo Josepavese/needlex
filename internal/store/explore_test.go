@@ -113,3 +113,53 @@ func TestExploreSessionExpiresOnLoad(t *testing.T) {
 		t.Fatalf("expired session file still present: %v", err)
 	}
 }
+
+func TestJourneyChainFollowsTheLastNavigation(t *testing.T) {
+	steps := []ExploreStep{
+		{Action: "click", Ref: "e1", Navigated: true},
+		{Action: "click", Ref: "e2"},
+		{Action: "scroll", ScrollDY: 800},
+		{Action: "click", Ref: "e4", Navigated: true},
+		{Action: "type", Ref: "e5"},
+	}
+	chain := JourneyChain(steps)
+	if len(chain) != 1 || chain[0].Ref != "e5" {
+		t.Fatalf("JourneyChain = %+v, want only the steps after the last navigation", chain)
+	}
+}
+
+func TestTrimJourneyStepsBoundsHistoryAndProtectsTheChain(t *testing.T) {
+	fill := func() []ExploreStep {
+		steps := make([]ExploreStep, exploreHistorySize+5)
+		for i := range steps {
+			steps[i] = ExploreStep{Action: "click", Ref: "e1"}
+		}
+		return steps
+	}
+	// History beyond the bound drops oldest-first, and the live chain (all
+	// steps after the milestone) survives intact: the trace is bounded by
+	// design, the rebuild source is not cut.
+	steps := fill()
+	steps[4].Navigated = true
+	trimmed, truncated := trimJourneySteps(steps, false)
+	if len(trimmed) != exploreHistorySize {
+		t.Fatalf("trimmed = %d steps, want the bound", len(trimmed))
+	}
+	if truncated {
+		t.Fatal("a history-only cut must not mark the rebuild partial")
+	}
+	if len(JourneyChain(trimmed)) != len(steps)-5 {
+		t.Fatalf("chain = %d steps, want the live chain preserved", len(JourneyChain(trimmed)))
+	}
+	// A cut that reaches the live chain is reported instead of silently
+	// rebuilding less state than the agent's map was captured in.
+	steps = fill()
+	steps[1].Navigated = true
+	trimmed, truncated = trimJourneySteps(steps, false)
+	if !truncated {
+		t.Fatal("a chain cut must be marked truncated so the rebuild says it is partial")
+	}
+	if len(JourneyChain(trimmed)) != len(trimmed) {
+		t.Fatalf("chain = %d of %d steps, want the surviving chain tail kept together", len(JourneyChain(trimmed)), len(trimmed))
+	}
+}

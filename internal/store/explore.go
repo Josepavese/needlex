@@ -15,14 +15,16 @@ import (
 	"github.com/josepavese/needlex/internal/platform"
 )
 
-// Explore sessions are the dialog state of an agent: the URL it is looking at
-// and the map it acted on. They are local, short-lived scratch state, so a new
-// capture replaces the previous map and old sessions expire instead of growing
-// without bound.
+// Explore sessions are the dialog state of an agent: the URL it is looking at,
+// the map it acted on and the journey of steps that led there. They are local,
+// short-lived scratch state: a new capture replaces the previous map and old
+// sessions expire instead of growing without bound. The journey is both the
+// trace of the dialog and the source an action rebuilds transient page state
+// from, so its steps carry what a faithful rebuild needs.
 const (
-	ExploreSchema      = "needlex.explore.v1"
+	ExploreSchema      = "needlex.explore.v2"
 	exploreSessionTTL  = 7 * 24 * time.Hour
-	exploreHistorySize = 50
+	exploreHistorySize = 200
 )
 
 var exploreIDPattern = regexp.MustCompile(`^exp_[a-z0-9]{6,32}$`)
@@ -37,12 +39,23 @@ type ExploreElement struct {
 	Href string `json:"href,omitempty"`
 }
 
+// ExploreStep is one journey step. Steps after the last Navigated one carry
+// the transient page state (open menus, toggles, typed fields) the next action
+// must land in; the renderer re-applies them onto a fresh load of the session
+// URL. Replay reports whether the step may be re-applied: a step whose text is
+// not retained (a secret field) is recorded but never replayed.
 type ExploreStep struct {
 	At        time.Time `json:"at"`
 	Action    string    `json:"action"`
-	Ref       string    `json:"ref"`
+	Ref       string    `json:"ref,omitempty"`
+	Key       string    `json:"key,omitempty"`
 	Kind      string    `json:"kind,omitempty"`
 	Name      string    `json:"name,omitempty"`
+	Text      string    `json:"text,omitempty"`
+	Submit    bool      `json:"submit,omitempty"`
+	ScrollDY  int       `json:"scroll_dy,omitempty"`
+	ScrollY   float64   `json:"scroll_y,omitempty"`
+	Replay    bool      `json:"replay"`
 	FromURL   string    `json:"from_url,omitempty"`
 	ToURL     string    `json:"to_url,omitempty"`
 	Navigated bool      `json:"navigated"`
@@ -63,6 +76,10 @@ type ExploreSession struct {
 	UpdatedAt      time.Time        `json:"updated_at"`
 	Elements       []ExploreElement `json:"elements"`
 	Steps          []ExploreStep    `json:"steps,omitempty"`
+	// JourneyTruncated records that the live state chain lost its oldest steps
+	// to the history bound, so a state rebuild for this chain can only be
+	// partial. It clears when a navigation milestone starts a new chain.
+	JourneyTruncated bool `json:"journey_truncated,omitempty"`
 }
 
 // ExploreStore persists explore sessions under the state root. It owns both
@@ -107,9 +124,7 @@ func (s *ExploreStore) Save(session ExploreSession) (ExploreSession, error) {
 	if session.CreatedAt.IsZero() {
 		session.CreatedAt = session.UpdatedAt
 	}
-	if len(session.Steps) > exploreHistorySize {
-		session.Steps = session.Steps[len(session.Steps)-exploreHistorySize:]
-	}
+	session.Steps, session.JourneyTruncated = trimJourneySteps(session.Steps, session.JourneyTruncated)
 	data, err := json.MarshalIndent(session, "", "  ")
 	if err != nil {
 		return ExploreSession{}, fmt.Errorf("encode explore session: %w", err)
@@ -185,4 +200,34 @@ func (s *ExploreStore) prune() {
 		}
 		_ = os.Remove(filepath.Join(s.dir(), entry.Name()))
 	}
+}
+
+// JourneyChain returns the steps that carry the session's transient page
+// state: everything after the last navigation milestone. A navigation lands on
+// a URL a fresh load reproduces, so only the steps after it need re-applying
+// to rebuild open menus, toggles and typed fields.
+func JourneyChain(steps []ExploreStep) []ExploreStep {
+	start := 0
+	for i, step := range steps {
+		if step.Navigated {
+			start = i + 1
+		}
+	}
+	return steps[start:]
+}
+
+// trimJourneySteps bounds the journal at exploreHistorySize by dropping the
+// oldest steps first. History loss is the bounded trace working as designed;
+// only a cut that reaches the live state chain is reported, because that one
+// makes the chain's rebuild partial.
+func trimJourneySteps(steps []ExploreStep, truncated bool) ([]ExploreStep, bool) {
+	if len(steps) <= exploreHistorySize {
+		return steps, truncated
+	}
+	drop := len(steps) - exploreHistorySize
+	chainStart := len(steps) - len(JourneyChain(steps))
+	if drop > chainStart {
+		truncated = true
+	}
+	return steps[drop:], truncated
 }

@@ -354,7 +354,7 @@ func mcpReadTool() mcpTool {
 			"viewport_width":          visualViewportSchema("width"),
 			"viewport_height":         visualViewportSchema("height"),
 			"visual_layout":           visualLayoutSchema(),
-			"explore":                 map[string]any{"type": "boolean", "description": "Start a dialog session: persist the annotated map and return explore.id plus explore.refs. Then use web_act with that session id to click a ref or fill an input; the current map refs are what act accepts."},
+			"explore":                 map[string]any{"type": "boolean", "description": "Start a dialog session: persist the annotated map and return explore.id plus explore.refs. Then use web_act with that session id to click a ref, fill an input or scroll the viewport; the current map refs are what act accepts."},
 			"include_diagnostics":     includeDiagnosticsSchema("document, document_extraction, web_ir, result_pack and agent_context"),
 		}), "url"),
 			map[string]any{"url": "https://example.com", "objective": "Extract pricing and policy details", "retrieval_effort": "standard"},
@@ -374,20 +374,22 @@ func mcpReadTool() mcpTool {
 func mcpActTool() mcpTool {
 	return mcpTool{
 		Name:        "web_act",
-		Description: "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map). A responsive dialog keeps the CSS viewport it has been rendering in (the effective viewport of the creating read); pass viewport_width/viewport_height to pin a different bounded size for this action.",
+		Description: "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, type into an input, or scroll the viewport by a bounded delta (scroll targets no control and mutates nothing). Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Every act opens the session URL fresh and first rebuilds the transient page state the map was captured in by re-applying the journey steps recorded since the last navigation (open menus, toggles, typed fields, lazy-loaded content); the journey receipt reports what was rebuilt, what was skipped and why, and a replayed step that lands on a different page stops the rebuild with journey_diverge. The response carries action (what happened, before/after URL), journey (the state rebuild receipt) and explore (same session id, refs of the new map, milestone and chain counts). Cookie state is preserved only when the same navigation session is passed; a click that only mutates transient page state reports navigated=false. A responsive dialog keeps the CSS viewport it has been rendering in (the effective viewport of the creating read); pass viewport_width/viewport_height to pin a different bounded size for this action.",
 		InputSchema: schemaExamples(toolSchema(withSessionToolSchema(map[string]any{
 			"session_id":      map[string]any{"type": "string", "description": "explore.id returned by web_read with explore=true"},
-			"action":          map[string]any{"type": "string", "enum": []string{"click", "type"}, "description": "click a control, or type text into an input"},
-			"ref":             map[string]any{"type": "string", "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3"},
+			"action":          map[string]any{"type": "string", "enum": []string{"click", "type", "scroll"}, "description": "click a control, type text into an input, or scroll the viewport"},
+			"ref":             map[string]any{"type": "string", "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3; required for click and type, unused by scroll"},
 			"text":            map[string]any{"type": "string", "description": "text to enter; required with action=type"},
-			"submit":          map[string]any{"type": "boolean", "description": "press Enter after typing so the form submits in the same page state; ignored for click"},
+			"submit":          map[string]any{"type": "boolean", "description": "press Enter after typing so the form submits in the same page state; ignored for click and scroll"},
+			"scroll_px":       map[string]any{"type": "integer", "description": "vertical viewport delta in CSS pixels, positive scrolls down; required with action=scroll"},
 			"config_path":     map[string]any{"type": "string", "description": "Optional Needle-X JSON config path."},
 			"viewport_width":  map[string]any{"type": "integer", "description": "Pin the render's CSS viewport width in pixels (1-4096) for this action, with viewport_height. Omit both to keep the session's retained viewport (the dimensions the explore read rendered in), so a responsive comparison survives the dialog. The receipt's viewport_width/viewport_height report the effective size."},
 			"viewport_height": map[string]any{"type": "integer", "description": "Pin the render's CSS viewport height in pixels (1-4096) for this action, with viewport_width. Omit both to keep the session's retained viewport."},
-		}), "session_id", "action", "ref"),
+		}), "session_id", "action"),
 			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "e4"},
 			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "bottone 1"},
 			map[string]any{"session_id": "exp_261209120000abcd", "action": "type", "ref": "campo 2", "text": "Milano"},
+			map[string]any{"session_id": "exp_261209120000abcd", "action": "scroll", "scroll_px": 800},
 		),
 	}
 }
@@ -406,7 +408,8 @@ func (r Runner) callMCPActTool(args map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	action, err := actionFromSurfaces(stringArg(args, "action"), stringArg(args, "ref"), stringArg(args, "text"), boolArg(args, "submit"))
+	scrollDY, _ := intArg(args, "scroll_px")
+	action, err := actionFromSurfaces(stringArg(args, "action"), stringArg(args, "ref"), stringArg(args, "text"), boolArg(args, "submit"), scrollDY)
 	if err != nil {
 		return nil, err
 	}

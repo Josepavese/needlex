@@ -8,11 +8,11 @@ Needle-X helps AI agents read web content and find their way around pages. Its l
 | --- | --- | --- |
 | Read a selected source for an objective | `web_read` / `needlex read` | [Evidence packet](../agent-answer-packet.md) |
 | See the page and locate its controls | `visual` on a read | [Visual evidence](./CLI.md#visual-evidence) |
-| Click or fill one mapped control | `web_act` / `needlex act` | [Dialog sessions](./CLI.md#dialog-sessions-act-on-the-map) |
+| Click, fill or scroll one mapped step | `web_act` / `needlex act` | [Dialog sessions](./CLI.md#dialog-sessions-act-on-the-map) |
 | Save original bytes and assets | `web_fetch` / `needlex fetch` | [Raw downloads](./CLI.md#raw-downloads) |
 | Use an authenticated page | `needlex session login` and `--session` | [Navigation sessions](./CLI.md#authenticated-navigation-sessions) |
 
-The host agent owns search, source selection, reasoning and each action decision. Needle-X supplies the text, visual evidence and mapped references for that workflow. Actions reopen the stored URL, so transient DOM state is reset between calls. [Current walkthrough and screenshot](../../README.md)
+The host agent owns search, source selection, reasoning and each action decision. Needle-X supplies the text, visual evidence and mapped references for that workflow. Actions reopen the stored URL and rebuild the transient page state the map was captured in from the recorded journey, so multi-step dialogs carry forward across calls. [Current walkthrough and screenshot](../../README.md)
 
 ## Setup and contracts
 

@@ -34,6 +34,7 @@ func renderReadText(w io.Writer, resp coreservice.ReadResponse, artifacts artifa
 	fmt.Fprintf(w, "Trace ID: %s\n", compact.TraceID)
 	renderArtifactPaths(w, artifacts)
 	renderActionText(w, compact.Action)
+	renderJourneyText(w, resp.Journey)
 	renderExploreText(w, compact.Explore)
 	renderVisualText(w, compact.VisualCapture)
 	if pack := tracePackMetadata(resp.Trace); len(pack) > 0 {

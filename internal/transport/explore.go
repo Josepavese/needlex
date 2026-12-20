@@ -37,25 +37,34 @@ func (r Runner) actVisualRequest(cfg config.Config, session store.ExploreSession
 	}, cfg, r.storeRoot, session.URL)
 }
 
-// actionFromSurfaces maps the two caller phrases (--click/--type on the CLI,
-// action/ref/text in MCP) to the renderer contract. The ref itself is resolved
-// against the stored map by the service.
-func actionFromSurfaces(action, ref, text string, submit bool) (*rendering.ActionRequest, error) {
+// actionFromSurfaces maps the caller phrases (--click/--type/--scroll on the
+// CLI, action/ref/text/scroll_px in MCP) to the renderer contract. The ref is
+// resolved against the stored map by the service; a scroll targets no control
+// and only moves the viewport by a bounded delta.
+func actionFromSurfaces(action, ref, text string, submit bool, scrollDY int) (*rendering.ActionRequest, error) {
 	action = strings.ToLower(strings.TrimSpace(action))
 	ref = strings.TrimSpace(ref)
-	if ref == "" {
-		return nil, fmt.Errorf("act requires a ref: e1, or a kind and position such as bottone 1")
-	}
 	switch action {
 	case rendering.ActionClick:
+		if ref == "" {
+			return nil, fmt.Errorf("act requires a ref: e1, or a kind and position such as bottone 1")
+		}
 		return &rendering.ActionRequest{Action: rendering.ActionClick, Ref: ref}, nil
 	case rendering.ActionType:
+		if ref == "" {
+			return nil, fmt.Errorf("act requires a ref: e1, or a kind and position such as campo 2")
+		}
 		if strings.TrimSpace(text) == "" {
 			return nil, fmt.Errorf("act type requires the text to enter")
 		}
 		return &rendering.ActionRequest{Action: rendering.ActionType, Ref: ref, Text: text, Submit: submit}, nil
+	case rendering.ActionScroll:
+		if scrollDY == 0 {
+			return nil, fmt.Errorf("act scroll requires a non-zero viewport delta in CSS pixels")
+		}
+		return &rendering.ActionRequest{Action: rendering.ActionScroll, ScrollDY: scrollDY}, nil
 	default:
-		return nil, fmt.Errorf("act action must be click or type")
+		return nil, fmt.Errorf("act action must be click, type or scroll")
 	}
 }
 
@@ -65,12 +74,18 @@ func renderActionText(w io.Writer, action *rendering.ActionResult) {
 	if action == nil {
 		return
 	}
-	fmt.Fprintf(w, "Action: %s %s", action.Action, action.Ref)
+	fmt.Fprintf(w, "Action: %s", action.Action)
+	if action.Ref != "" {
+		fmt.Fprintf(w, " %s", action.Ref)
+	}
 	if action.Kind != "" {
 		fmt.Fprintf(w, " kind=%s", action.Kind)
 	}
 	if action.Name != "" {
 		fmt.Fprintf(w, " name=%q", action.Name)
+	}
+	if action.Action == rendering.ActionScroll {
+		fmt.Fprintf(w, " scroll_y=%.0f", action.ScrollY)
 	}
 	fmt.Fprintf(w, " navigated=%t", action.Navigated)
 	if action.DurationMS > 0 {
@@ -82,10 +97,28 @@ func renderActionText(w io.Writer, action *rendering.ActionResult) {
 	fmt.Fprintln(w)
 }
 
+// renderJourneyText is the human receipt of the state rebuild: what was
+// re-applied before the action and what could not be.
+func renderJourneyText(w io.Writer, journey *rendering.ReplayResult) {
+	if journey == nil {
+		return
+	}
+	fmt.Fprintf(w, "Journey: rebuilt replayed=%d skipped=%d diverged=%t\n", journey.Replayed, journey.Skipped, journey.Diverged)
+	for _, step := range journey.Steps {
+		if step.Outcome == rendering.ReplayOutcomeOK {
+			continue
+		}
+		fmt.Fprintf(w, "  %s %s: %s %s\n", step.Action, step.Ref, step.Outcome, step.Reason)
+	}
+	if journey.Partial != "" {
+		fmt.Fprintf(w, "  partial: %s\n", journey.Partial)
+	}
+}
+
 // renderExploreText names the dialog handle an agent reuses for the next step.
 func renderExploreText(w io.Writer, explore *coreservice.ExploreView) {
 	if explore == nil {
 		return
 	}
-	fmt.Fprintf(w, "Session: %s refs=%d steps=%d url=%s\n", explore.ID, explore.Refs, explore.Steps, explore.URL)
+	fmt.Fprintf(w, "Session: %s refs=%d steps=%d milestones=%d chain=%d url=%s\n", explore.ID, explore.Refs, explore.Steps, explore.Milestones, explore.Chain, explore.URL)
 }

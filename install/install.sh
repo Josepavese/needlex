@@ -447,6 +447,20 @@ configure_render_config() {
   NEEDLEX_HOME="${STATE_ROOT}" NEEDLEX_CONFIG="${CONFIG_PATH}" "${REAL_BIN}" config set render.network_max_messages "${RENDER_NETWORK_MAX_MESSAGES}" >/dev/null
 }
 
+# Browser payload retention: the installer stages one version directory per
+# Chrome for Testing / Playwright / Node payload it has ever installed. Only
+# the version the config now points at keeps its consumer, so the superseded
+# ones are retired here and the footprint stays at one version per family.
+# Cleanup is reported, never fatal for the install.
+prune_superseded_browser_payloads() {
+  local output
+  if output="$(NEEDLEX_HOME="${STATE_ROOT}" NEEDLEX_CONFIG="${CONFIG_PATH}" "${REAL_BIN}" prune --browser-payloads 2>&1)"; then
+    printf 'Browser payload retention:\n%s\n' "${output}"
+  else
+    echo "browser payload retention skipped: ${output}" >&2
+  fi
+}
+
 # Host agent skills are one-shot copies: a previously installed skill keeps its old
 # contract until it is refreshed. Refresh only what is already installed, back the old
 # copy up, and restore it if the refresh fails - the installer never fails because of it.
@@ -532,6 +546,7 @@ NEEDLEX_RENDER_NETWORK_MAX_MESSAGES="${RENDER_NETWORK_MAX_MESSAGES}" \
 NEEDLEX_MODELS_BASE_URL="${OLLAMA_HOST}/v1" \
   "${REAL_BIN}" config init
 configure_render_config
+prune_superseded_browser_payloads
 ensure_semantic_prereqs
 install_wrapper "${WRAPPER_PATH}" "${REAL_BIN}" "${STATE_ROOT}" "${CONFIG_PATH}"
 

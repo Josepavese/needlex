@@ -30,6 +30,9 @@ type Request struct {
 	// Action acts on one control of the map before the page is snapshotted.
 	// The caller may only address controls the map already declared.
 	Action *ActionRequest
+	// Replay re-applies the journey steps a dialog session recorded before the
+	// action, rebuilding the transient page state its map was captured in.
+	Replay []ActionRequest
 }
 
 type Page struct {
@@ -47,6 +50,7 @@ type Page struct {
 	NetworkStats     NetworkStats
 	Visual           *VisualCapture
 	Action           *ActionResult
+	Replay           *ReplayResult
 }
 
 type NetworkResource struct {
@@ -126,10 +130,11 @@ func (r chromiumRenderer) Render(ctx context.Context, req Request) (page Page, e
 		// returning an unauthenticated DOM would silently change identity.
 		return Page{}, cdpErr
 	}
-	if req.Action != nil {
-		// An action is a statement about a specific control on the CDP page.
-		// A DOM dump cannot carry it, so a failed action is reported, never
-		// degraded into a page that looks read.
+	if req.Action != nil || len(req.Replay) > 0 {
+		// An action is a statement about a specific control on the CDP page,
+		// and a journey rebuild is only meaningful on the page that recorded
+		// it. A DOM dump can carry neither, so a failed action is reported,
+		// never degraded into a page that looks read.
 		return Page{}, cdpErr
 	}
 	fallback, err := r.renderWithDumpDOM(ctx, req)

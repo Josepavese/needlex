@@ -35,10 +35,11 @@ Run `needlex <command> --help` for the exact flags of the installed binary.
 12. `needlex doctor [--json]`
 13. `needlex fetch <url> [--assets]`
 14. `needlex session login --profile DIR --url URL --session PATH [--browser PATH] [--profile-name Default] [--credentials-file PATH] [--render-cookie-origin ORIGIN]...`
-15. `needlex prune (--all | --older-than-hours N | --embedding-cache) [--dry-run]` — also removes visual capture artifacts under `<state>/visual`
+15. `needlex prune (--all | --older-than-hours N | --embedding-cache | --browser-payloads) [--dry-run]` — also removes visual capture artifacts under `<state>/visual`; `--browser-payloads` retires superseded render browser payload versions
 16. `needlex mcp` / `needlex tool-catalog --provider openai|anthropic`
-17. `needlex act <session-id> (--click REF | --type REF --text TEXT [--enter])`
-18. `needlex version`
+17. `needlex act <session-id> (--click REF | --type REF --text TEXT [--enter] | --scroll PX)`
+18. `needlex journey <session-id> [--json]`
+19. `needlex version`
 
 ## Minimal Examples
 
@@ -47,6 +48,8 @@ needlex read https://example.com --json
 needlex read https://example.com --json --visual full
 needlex read https://example.com --explore --json --visual viewport
 needlex act exp_261209120000abcd --click "bottone 1" --json
+needlex act exp_261209120000abcd --scroll 800 --json
+needlex journey exp_261209120000abcd --json
 needlex query https://example.com --goal "pricing" --json
 needlex proof proof_1 --json
 needlex analytics stats
@@ -302,32 +305,54 @@ order, so `bottone 1` need not be `e1`. The resolved ref is reported back as
 `action.ref`.
 
 The action happens inside the same render that produces the response: the
-session URL is opened, the control is scrolled into view, hit-tested, clicked or
-filled through trusted input events, and the resulting page is captured and
-read. The response adds:
+session URL is opened, the transient page state the map was captured in is
+rebuilt from the recorded journey, the control is scrolled into view,
+hit-tested, clicked or filled through trusted input events, and the resulting
+page is captured and read. The response adds an `action` receipt and a
+`journey` receipt (how much of that transient state was actually rebuilt):
 
 ```json
 {"action": {"action": "click", "ref": "e12", "kind": "button", "name": "Search",
   "matched_by": "key", "before_url": "https://www.wikipedia.org/",
   "after_url": "https://en.wikipedia.org/wiki/Milano", "navigated": true,
-  "duration_ms": 1626}}
+  "duration_ms": 1626},
+ "journey": {"rebuilt": "full", "replayed": 2, "skipped": 0}}
 ```
 
 `navigated` compares the top-level URL before and after. A link inside a
 same-origin iframe navigates that frame, so the top URL can stay unchanged while
 the returned map shows the new frame content. `--type` fills the field and
 `--enter` presses Enter in the same page state, which is what submits a search
-form; without `--enter` the text exists only until the next call reopens the
-page.
+form. `--scroll PX` moves the viewport by that many CSS pixels (positive scrolls
+down), targets no control, and returns the map of what the scroll revealed -
+the primitive for feeds and lazily loaded lists.
+
+## The journey: traced and resumable
+
+Every step is recorded in the session's journey, and every act rebuilds the
+transient page state that journey describes before acting. Navigation is the
+boundary: a step that navigates is a milestone, because a fresh load of its
+landing URL reproduces that state; only the steps after the last milestone
+(opened menus, toggles, typed fields, scroll-triggered content) are re-applied
+on the next call. That is what keeps multi-level menus, client-side modals and
+multi-step flows without URL changes addressable across calls, and it survives
+process restarts: the journey lives in the session file, so `needlex act` on
+the same handle resumes where the dialog was.
+
+Inspect the trace with `needlex journey <session-id>` (or `--json` for the full
+journal): one line per step, with the milestones that bound the state chain and
+the steps a next act will rebuild.
 
 Limits, stated rather than hidden:
 
-1. every act reopens the stored URL; DOM state that is not in the URL (typed text, toggles, open menus, transient SPA state) is not carried across calls, and a click that only mutates such state reports `navigated: false`
-2. refs are valid only for the map that returned them; a ref the current map no longer contains fails with `explore_ref_unknown`, an element that vanished from the page after the map fails with `action_ref_stale`, and a control that changed kind fails with `action_target_changed` rather than clicking something else
-3. an action is never degraded to a static DOM dump: if the CDP render fails, `act` fails and says why
-4. only refs from the current map are accepted, only `click` and `type` are supported, and the caller never supplies a selector or JavaScript
-5. a control the top document can hit-test fails with `action_target_obscured` when another element covers every sampled point, instead of clicking the overlay; a control inside a shadow root or a frame is clicked at its reported map geometry, because the top document cannot see through that boundary
-6. session files live under `<state>/explore` with mode `0600`, expire after 7 days, and keep the last 50 steps; pass the same `--session`, headers or browser profile as `read` when the page needs the caller's credentials
+1. every act reopens the stored URL and replays the journey chain after the last navigation to rebuild transient state; the `journey` receipt reports what was rebuilt, and a click that only mutates transient state still reports `navigated: false`
+2. a journey step that no longer resolves on the fresh page is skipped with its reason and the rebuild continues (`journey.rebuilt: partial`); a replayed step that lands on a different URL than it did before stops the rebuild with `journey_diverge` instead of faking state the agent never saw
+3. a `type` into a password field is recorded as a step but its text is not retained, so the rebuild reports it as `not_replayable` and partial instead of replaying without it
+4. refs are valid only for the map that returned them; a ref the current map no longer contains fails with `explore_ref_unknown`, an element that vanished from the page after the map fails with `action_ref_stale`, and a control that changed kind fails with `action_target_changed` rather than clicking something else
+5. an action is never degraded to a static DOM dump: if the CDP render fails, `act` fails and says why
+6. only refs from the current map are accepted, only `click`, `type` and `scroll` are supported, and the caller never supplies a selector or JavaScript
+7. a control the top document can hit-test fails with `action_target_obscured` when another element covers every sampled point, instead of clicking the overlay; a control inside a shadow root or a frame is clicked at its reported map geometry, because the top document cannot see through that boundary
+8. session files live under `<state>/explore` with mode `0600`, expire after 7 days, and keep a bounded journey journal (200 steps); a journal that hit its bound reports `journey_truncated` and a partial rebuild instead of silently replaying less state, and `needlex prune` removes expired sessions early. Pass the same `--session`, headers or browser profile as `read` when the page needs the caller's credentials
 
 Two rendering facts show up in the raster:
 

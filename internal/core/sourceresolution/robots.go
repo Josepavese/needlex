@@ -159,6 +159,7 @@ func (r Resolver) renderPage(ctx context.Context, recorder *proof.Recorder, req 
 		Session:                 platform.SessionFromContext(ctx),
 		Visual:                  req.Visual,
 		Action:                  req.Action,
+		Replay:                  req.Replay,
 	})
 	if err != nil {
 		recorder.Error(stage, "NX_JS_RENDER_FAILED", err.Error(), map[string]string{"mode": mode}, r.now().UTC())
@@ -190,6 +191,7 @@ func (r Resolver) renderPage(ctx context.Context, recorder *proof.Recorder, req 
 		FetchedAt:        rendered.FetchedAt,
 		Visual:           rendered.Visual,
 		Action:           rendered.Action,
+		Replay:           rendered.Replay,
 	}
 	if page.FinalURL == "" {
 		page.FinalURL = rawPage.FinalURL

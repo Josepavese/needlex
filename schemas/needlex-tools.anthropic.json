@@ -497,7 +497,7 @@
             "type": "array"
           },
           "explore": {
-            "description": "Start a dialog session: persist the annotated map and return explore.id plus explore.refs. Then use web_act with that session id to click a ref or fill an input; the current map refs are what act accepts.",
+            "description": "Start a dialog session: persist the annotated map and return explore.id plus explore.refs. Then use web_act with that session id to click a ref, fill an input or scroll the viewport; the current map refs are what act accepts.",
             "type": "boolean"
           },
           "headers": {
@@ -637,7 +637,7 @@
     },
     {
       "name": "web_act",
-      "description": "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map). A responsive dialog keeps the CSS viewport it has been rendering in (the effective viewport of the creating read); pass viewport_width/viewport_height to pin a different bounded size for this action.",
+      "description": "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, type into an input, or scroll the viewport by a bounded delta (scroll targets no control and mutates nothing). Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Every act opens the session URL fresh and first rebuilds the transient page state the map was captured in by re-applying the journey steps recorded since the last navigation (open menus, toggles, typed fields, lazy-loaded content); the journey receipt reports what was rebuilt, what was skipped and why, and a replayed step that lands on a different page stops the rebuild with journey_diverge. The response carries action (what happened, before/after URL), journey (the state rebuild receipt) and explore (same session id, refs of the new map, milestone and chain counts). Cookie state is preserved only when the same navigation session is passed; a click that only mutates transient page state reports navigated=false. A responsive dialog keeps the CSS viewport it has been rendering in (the effective viewport of the creating read); pass viewport_width/viewport_height to pin a different bounded size for this action.",
       "input_schema": {
         "additionalProperties": false,
         "examples": [
@@ -656,14 +656,20 @@
             "ref": "campo 2",
             "session_id": "exp_261209120000abcd",
             "text": "Milano"
+          },
+          {
+            "action": "scroll",
+            "scroll_px": 800,
+            "session_id": "exp_261209120000abcd"
           }
         ],
         "properties": {
           "action": {
-            "description": "click a control, or type text into an input",
+            "description": "click a control, type text into an input, or scroll the viewport",
             "enum": [
               "click",
-              "type"
+              "type",
+              "scroll"
             ],
             "type": "string"
           },
@@ -751,7 +757,7 @@
             "type": "string"
           },
           "ref": {
-            "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3",
+            "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3; required for click and type, unused by scroll",
             "type": "string"
           },
           "render_cookie_origins": {
@@ -768,6 +774,10 @@
             },
             "type": "array"
           },
+          "scroll_px": {
+            "description": "vertical viewport delta in CSS pixels, positive scrolls down; required with action=scroll",
+            "type": "integer"
+          },
           "session_id": {
             "description": "explore.id returned by web_read with explore=true",
             "type": "string"
@@ -777,7 +787,7 @@
             "type": "string"
           },
           "submit": {
-            "description": "press Enter after typing so the form submits in the same page state; ignored for click",
+            "description": "press Enter after typing so the form submits in the same page state; ignored for click and scroll",
             "type": "boolean"
           },
           "text": {
@@ -795,8 +805,7 @@
         },
         "required": [
           "session_id",
-          "action",
-          "ref"
+          "action"
         ],
         "type": "object"
       }

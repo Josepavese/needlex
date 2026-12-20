@@ -14,13 +14,17 @@ import (
 
 // ExploreView is the public description of a dialog session. The map itself
 // travels with the capture; this is the handle an agent reuses in the next act.
+// Milestones count the navigations the journey reached and Chain the transient
+// steps a next act will rebuild before acting.
 type ExploreView struct {
-	ID        string    `json:"id"`
-	URL       string    `json:"url,omitempty"`
-	Refs      int       `json:"refs"`
-	Steps     int       `json:"steps"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID         string    `json:"id"`
+	URL        string    `json:"url,omitempty"`
+	Refs       int       `json:"refs"`
+	Steps      int       `json:"steps"`
+	Milestones int       `json:"milestones,omitempty"`
+	Chain      int       `json:"chain,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 var exploreRefPattern = regexp.MustCompile(`^e([0-9]+)$`)
@@ -39,38 +43,43 @@ var exploreKindAliases = map[string]string{
 }
 
 // prepareExploreAction resolves a continuation request against the stored map
-// and rewrites the read so it renders the session page and acts on that one
-// control. The agent never supplies a selector or a page expression.
-func (s *Service) prepareExploreAction(req *ReadRequest) (store.ExploreSession, error) {
+// and rewrites the read so it renders the session page, rebuilds the transient
+// state the map was captured in, and acts on that one control. The agent never
+// supplies a selector or a page expression.
+func (s *Service) prepareExploreAction(req *ReadRequest) (store.ExploreSession, journeyState, error) {
 	session, err := s.explore.Load(req.SessionID)
 	if err != nil {
-		return store.ExploreSession{}, err
+		return store.ExploreSession{}, journeyState{}, err
 	}
 	if req.Explore {
-		return store.ExploreSession{}, errors.New("explore_session_conflict: start a session with explore, continue it with session_id, not both")
+		return store.ExploreSession{}, journeyState{}, errors.New("explore_session_conflict: start a session with explore, continue it with session_id, not both")
 	}
 	if req.Action == nil {
-		return store.ExploreSession{}, errors.New("explore_action_required: a session continuation needs click or type")
+		return store.ExploreSession{}, journeyState{}, errors.New("explore_action_required: a session continuation needs click, type or scroll")
 	}
 	if strings.TrimSpace(session.URL) == "" {
-		return store.ExploreSession{}, fmt.Errorf("explore_session_empty: %s has no readable URL", session.ID)
-	}
-	target, err := resolveExploreTarget(session.Elements, req.Action.Ref)
-	if err != nil {
-		return store.ExploreSession{}, err
+		return store.ExploreSession{}, journeyState{}, fmt.Errorf("explore_session_empty: %s has no readable URL", session.ID)
 	}
 	action := *req.Action
-	action.Ref = target.Ref
-	action.Key = target.Key
-	action.Kind = target.Kind
-	action.Name = target.Name
-	if target.Kind == "disabled" {
-		return store.ExploreSession{}, fmt.Errorf("action_target_disabled: %s is disabled", target.Ref)
+	if !strings.EqualFold(strings.TrimSpace(action.Action), rendering.ActionScroll) {
+		target, err := resolveExploreTarget(session.Elements, action.Ref)
+		if err != nil {
+			return store.ExploreSession{}, journeyState{}, err
+		}
+		action.Ref = target.Ref
+		action.Key = target.Key
+		action.Kind = target.Kind
+		action.Name = target.Name
+		if target.Kind == "disabled" {
+			return store.ExploreSession{}, journeyState{}, fmt.Errorf("action_target_disabled: %s is disabled", target.Ref)
+		}
 	}
 	req.URL = session.URL
 	req.RenderMode = "required"
 	req.Action = &action
-	return session, nil
+	replay, partial := journeyReplaySteps(session)
+	req.Replay = replay
+	return session, journeyState{partial: partial}, nil
 }
 
 // resolveExploreTarget accepts the ref printed on the map (e1) or the same
@@ -140,21 +149,42 @@ func (s *Service) startExplore(response *ReadResponse) error {
 	return nil
 }
 
-func (s *Service) completeExploreAction(response *ReadResponse, session store.ExploreSession) error {
+// completeExploreAction records the journey step that led to this capture and
+// publishes the rebuilt map. The step keeps the resolved identity and the
+// inputs a faithful rebuild needs; a step whose text is not retained records
+// its own refusal to be replayed.
+func (s *Service) completeExploreAction(response *ReadResponse, session store.ExploreSession, request *rendering.ActionRequest, journey journeyState) error {
 	if response.Visual != nil && response.Visual.Interactive != nil {
 		session.Elements = exploreElements(response.Visual)
 	}
 	if response.Action != nil {
-		session.Steps = append(session.Steps, store.ExploreStep{
+		step := store.ExploreStep{
 			At:        time.Now().UTC(),
 			Action:    response.Action.Action,
 			Ref:       response.Action.Ref,
+			Key:       response.Action.Key,
 			Kind:      response.Action.Kind,
 			Name:      response.Action.Name,
+			ScrollY:   response.Action.ScrollY,
+			Replay:    !response.Action.NotReplayable,
 			FromURL:   response.Action.BeforeURL,
 			ToURL:     response.Action.AfterURL,
 			Navigated: response.Action.Navigated,
-		})
+		}
+		if request != nil {
+			step.Text = request.Text
+			step.Submit = request.Submit
+			step.ScrollDY = request.ScrollDY
+		}
+		if response.Action.NotReplayable {
+			step.Text = ""
+		}
+		if response.Action.Navigated {
+			// A navigation lands on a URL a fresh load reproduces: the next
+			// chain starts here and the old truncation no longer applies.
+			session.JourneyTruncated = false
+		}
+		session.Steps = append(session.Steps, step)
 	}
 	session.URL = explorePageURL(response, session.URL)
 	session.Title = response.Document.Title
@@ -166,6 +196,12 @@ func (s *Service) completeExploreAction(response *ReadResponse, session store.Ex
 		return err
 	}
 	response.Explore = exploreView(saved)
+	if journey.partial != "" {
+		if response.Journey == nil {
+			response.Journey = &rendering.ReplayResult{}
+		}
+		response.Journey.Partial = journey.partial
+	}
 	return nil
 }
 
@@ -223,12 +259,20 @@ func explorePageURL(response *ReadResponse, fallback string) string {
 }
 
 func exploreView(session store.ExploreSession) *ExploreView {
+	milestones := 0
+	for _, step := range session.Steps {
+		if step.Navigated {
+			milestones++
+		}
+	}
 	return &ExploreView{
-		ID:        session.ID,
-		URL:       session.URL,
-		Refs:      len(session.Elements),
-		Steps:     len(session.Steps),
-		CreatedAt: session.CreatedAt,
-		UpdatedAt: session.UpdatedAt,
+		ID:         session.ID,
+		URL:        session.URL,
+		Refs:       len(session.Elements),
+		Steps:      len(session.Steps),
+		Milestones: milestones,
+		Chain:      len(store.JourneyChain(session.Steps)),
+		CreatedAt:  session.CreatedAt,
+		UpdatedAt:  session.UpdatedAt,
 	}
 }
