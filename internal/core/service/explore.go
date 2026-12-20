@@ -131,6 +131,7 @@ func (s *Service) startExplore(response *ReadResponse) error {
 		Title:    response.Document.Title,
 		Elements: exploreElements(response.Visual),
 	}
+	session.ViewportWidth, session.ViewportHeight = exploreViewport(response.Visual)
 	saved, err := s.explore.Save(session)
 	if err != nil {
 		return err
@@ -157,6 +158,9 @@ func (s *Service) completeExploreAction(response *ReadResponse, session store.Ex
 	}
 	session.URL = explorePageURL(response, session.URL)
 	session.Title = response.Document.Title
+	if width, height := exploreViewport(response.Visual); width > 0 {
+		session.ViewportWidth, session.ViewportHeight = width, height
+	}
 	saved, err := s.explore.Save(session)
 	if err != nil {
 		return err
@@ -176,6 +180,15 @@ func requireExploreVisual(capture *rendering.VisualCapture) error {
 		return errors.New("explore_requires_controls: the capture found no interactive controls")
 	}
 	return nil
+}
+
+// exploreViewport reads the effective layout viewport back from the capture,
+// so the session retains what actually rendered rather than what was asked.
+func exploreViewport(capture *rendering.VisualCapture) (int, int) {
+	if capture == nil {
+		return 0, 0
+	}
+	return capture.ViewportWidth, capture.ViewportHeight
 }
 
 func exploreElements(capture *rendering.VisualCapture) []store.ExploreElement {

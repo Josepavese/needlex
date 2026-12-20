@@ -141,3 +141,10 @@ func oppositeVisualViewportDimension(dimension string) string {
 	}
 	return "width"
 }
+
+func visualLayoutSchema() map[string]any {
+	return map[string]any{
+		"type":        "boolean",
+		"description": "Add the bounded layout projection to the receipt (visual_capture.layout), sampled from the same render with no supplied JavaScript and no extra navigation: the primary visible heading with its bounding box and computed font (family, size, weight, line height), the bounded list of visible heading landmarks in page coordinates (headings_total/headings_truncated, so a responsive duplicate that is display:none is not counted), the header/nav box and position, and the media state (absent/hidden/visible with dimensions, ready state, playback and a center-point occlusion hit-test that exposes a fixed panel covering the hero). Absent sections are listed in missing and bounded lists report truncation. Independent of the raster and the control map. Requires visual.",
+	}
+}

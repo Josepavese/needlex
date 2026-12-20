@@ -334,7 +334,7 @@ func mcpQueryTool() mcpTool {
 func mcpReadTool() mcpTool {
 	return mcpTool{
 		Name:        "web_read",
-		Description: "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation; by default the image is annotated with an interactive map (boxes colored by action kind, numbered refs, legend) and visual_capture.interactive lists every control with ref, kind, name, href and rect so a text-only agent gets the same map. Set visual_ready to a CSS selector when the page paints late: the capture waits, within visual_ready_timeout_ms and the render deadline, until that selector matches a painted element, and visual_capture.readiness reports satisfied, reason, deadline_ms and waited_ms — an expired wait returns the frame explicitly unready instead of silently showing the loading state. Set viewport_width/viewport_height (1-4096 CSS px, both together) to pin the layout viewport before navigation, so responsive breakpoints render at the requested size for mobile-versus-desktop comparisons; the receipt reports the effective viewport. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
+		Description: "Read one known URL and return compact proof-carrying context first. HTML, text, JSON, XML and public PDFs with embedded text are supported. PDF reads add a versioned document_extraction object with raw_sha256, source_bytes, page counts, coverage, truncation and limits; chunks and proof spans carry page numbers. OCR is not supported and PDFs are never browser-rendered. Set visual=viewport|full|region to also capture a raster of the same rendered page: the packet then carries visual_capture with the file path, pixel size, coverage, tiles and any degradation; by default the image is annotated with an interactive map (boxes colored by action kind, numbered refs, legend) and visual_capture.interactive lists every control with ref, kind, name, href and rect so a text-only agent gets the same map. Set visual_ready to a CSS selector when the page paints late: the capture waits, within visual_ready_timeout_ms and the render deadline, until that selector matches a painted element, and visual_capture.readiness reports satisfied, reason, deadline_ms and waited_ms — an expired wait returns the frame explicitly unready instead of silently showing the loading state. Set viewport_width/viewport_height (1-4096 CSS px, both together) to pin the layout viewport before navigation, so responsive breakpoints render at the requested size for mobile-versus-desktop comparisons; the receipt reports the effective viewport. Set visual_layout=true for a bounded layout projection of the same frame (visible heading geometry and computed font, header/nav box, media state with occlusion) in visual_capture.layout. Visual capture is evidence of what the page painted; it is never OCR and never part of ranking. Default output is the compact packet plus trace_path/proof_path/fingerprint_path; set include_diagnostics=true to also receive the full document, document_extraction, web_ir, result_pack and agent_context. Successful reads preserve proof, trace, local reuse evidence, and analytics metadata.",
 		InputSchema: schemaExamples(toolSchema(withSessionToolSchema(map[string]any{
 			"url":                     map[string]any{"type": "string"},
 			"profile":                 map[string]any{"type": "string"},
@@ -353,6 +353,7 @@ func mcpReadTool() mcpTool {
 			"visual_ready_timeout_ms": visualReadyTimeoutSchema(),
 			"viewport_width":          visualViewportSchema("width"),
 			"viewport_height":         visualViewportSchema("height"),
+			"visual_layout":           visualLayoutSchema(),
 			"explore":                 map[string]any{"type": "boolean", "description": "Start a dialog session: persist the annotated map and return explore.id plus explore.refs. Then use web_act with that session id to click a ref or fill an input; the current map refs are what act accepts."},
 			"include_diagnostics":     includeDiagnosticsSchema("document, document_extraction, web_ir, result_pack and agent_context"),
 		}), "url"),
@@ -361,6 +362,7 @@ func mcpReadTool() mcpTool {
 			map[string]any{"url": "https://example.com", "objective": "Verify what the landing page shows above the fold", "visual": "viewport"},
 			map[string]any{"url": "https://example.com/launch", "objective": "Capture the hero only once its media has painted", "visual": "viewport", "visual_ready": "#hero-content", "visual_ready_timeout_ms": 8000},
 			map[string]any{"url": "https://example.com", "objective": "Compare the mobile layout at a phone breakpoint", "visual": "viewport", "viewport_width": 390, "viewport_height": 844},
+			map[string]any{"url": "https://example.com/launch", "objective": "Compare the hero's typography and media state", "visual": "viewport", "visual_layout": true},
 			map[string]any{"url": "https://example.com/docs", "objective": "Capture the whole documentation page and read it in tiles", "visual": "full"},
 			map[string]any{"url": "https://example.com/pricing", "objective": "Look only at the comparison table", "visual": "region", "visual_selector": "#compare"},
 			map[string]any{"url": "https://example.com", "objective": "Inspect the full compiled packet", "include_diagnostics": true},
@@ -372,14 +374,16 @@ func mcpReadTool() mcpTool {
 func mcpActTool() mcpTool {
 	return mcpTool{
 		Name:        "web_act",
-		Description: "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map).",
+		Description: "Act on one control of an explore session's current map and return the resulting page as a fresh read with a new annotated map. Actions are limited to refs the map declared: click a link/button, or type into an input. Ref is e1 from the current map, or the same phrase a person would use (bottone 1, button 2, campo 3), resolved against the stored map; a ref the current map no longer contains is refused with explore_ref_unknown, an element that vanished from the page with action_ref_stale, and a control that changed kind with action_target_changed, instead of clicking something else. Clicking reopens the session URL in the browser, performs the click and waits for navigation, so cookie state is preserved only when the same navigation session is passed; clicks that only mutate transient page state report navigated=false. The response carries action (what happened, before/after URL) and explore (same session id, refs of the new map). A responsive dialog keeps the CSS viewport it has been rendering in (the effective viewport of the creating read); pass viewport_width/viewport_height to pin a different bounded size for this action.",
 		InputSchema: schemaExamples(toolSchema(withSessionToolSchema(map[string]any{
-			"session_id":  map[string]any{"type": "string", "description": "explore.id returned by web_read with explore=true"},
-			"action":      map[string]any{"type": "string", "enum": []string{"click", "type"}, "description": "click a control, or type text into an input"},
-			"ref":         map[string]any{"type": "string", "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3"},
-			"text":        map[string]any{"type": "string", "description": "text to enter; required with action=type"},
-			"submit":      map[string]any{"type": "boolean", "description": "press Enter after typing so the form submits in the same page state; ignored for click"},
-			"config_path": map[string]any{"type": "string", "description": "Optional Needle-X JSON config path."},
+			"session_id":      map[string]any{"type": "string", "description": "explore.id returned by web_read with explore=true"},
+			"action":          map[string]any{"type": "string", "enum": []string{"click", "type"}, "description": "click a control, or type text into an input"},
+			"ref":             map[string]any{"type": "string", "description": "e1 from the current map, or a kind and position such as bottone 1, link 2, campo 3"},
+			"text":            map[string]any{"type": "string", "description": "text to enter; required with action=type"},
+			"submit":          map[string]any{"type": "boolean", "description": "press Enter after typing so the form submits in the same page state; ignored for click"},
+			"config_path":     map[string]any{"type": "string", "description": "Optional Needle-X JSON config path."},
+			"viewport_width":  map[string]any{"type": "integer", "description": "Pin the render's CSS viewport width in pixels (1-4096) for this action, with viewport_height. Omit both to keep the session's retained viewport (the dimensions the explore read rendered in), so a responsive comparison survives the dialog. The receipt's viewport_width/viewport_height report the effective size."},
+			"viewport_height": map[string]any{"type": "integer", "description": "Pin the render's CSS viewport height in pixels (1-4096) for this action, with viewport_width. Omit both to keep the session's retained viewport."},
 		}), "session_id", "action", "ref"),
 			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "e4"},
 			map[string]any{"session_id": "exp_261209120000abcd", "action": "click", "ref": "bottone 1"},
@@ -406,7 +410,9 @@ func (r Runner) callMCPActTool(args map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	visual, err := r.actVisualRequest(cfg, stored.URL)
+	viewportWidth, _ := intArg(args, "viewport_width")
+	viewportHeight, _ := intArg(args, "viewport_height")
+	visual, err := r.actVisualRequest(cfg, stored, viewportWidth, viewportHeight)
 	if err != nil {
 		return nil, err
 	}

@@ -182,6 +182,19 @@ a breakpoint because it crops after layout. The manifest reports the
 effective `viewport_width`/`viewport_height`, so a comparison can be
 validated against what actually rendered. These flags require a capture mode.
 
+`--visual-layout` adds the bounded layout projection to the receipt
+(`layout`), sampled from the same rendered frame with one runtime evaluation —
+no supplied JavaScript and no extra navigation. It reports the primary
+visible heading with its bounding box and computed font (family, size,
+weight, line height), the visible heading landmarks in page coordinates with
+a total count and truncation flag (a responsive duplicate that is
+`display: none` is not counted), the header/navigation box and position, and
+the media state: `absent`, `hidden`, or `visible` with dimensions, ready
+state, playback state and a center-point hit-test that exposes a fixed panel
+covering the hero. Absent sections are named in `missing`; bounded lists
+report truncation. It requires a capture mode and is independent of the
+raster and the control map.
+
 The compact packet adds a manifest beside the excerpts:
 
 ```json
@@ -199,10 +212,11 @@ Read the manifest before trusting the image:
 
 1. `complete: false` means coverage stopped short; `capped_by` names the binding limit (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the real page height
 2. `viewport_width`/`viewport_height` report the effective layout viewport the frame was rendered in, which is what validates a pinned responsive comparison (`--viewport-width`/`--viewport-height`)
-3. `degraded` with `degrade_reason` reports a downgraded artifact, such as `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it
-4. `readiness`, present only with `--visual-ready`, reports the bounded paint wait: `satisfied`, `reason` (`satisfied`, `deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms`, `waited_ms` and `matches`. `complete` describes capture geometry only, so this is the field that says whether the frame shows what the page finally painted; on expiry `degraded` is also set with `readiness: <reason>`
-5. `error` reports a capture that could not happen at all, for example a non-HTML surface, a disabled policy, or a selector that matched nothing; the text read still succeeds
-6. `tiles` are the readable artifact for a tall page: a multi-megapixel image is downscaled by vision consumers until body text stops being legible
+3. `layout`, present only with `--visual-layout`, is the bounded layout projection: `primary_heading` (text, level, `rect`, `font`, `occluded`), `headings`/`headings_total`/`headings_truncated`, `header_nav` (box, `position`, `visible`), `media` (`state` `absent`/`hidden`/`visible` plus `tag`, `rect`, `ready_state`, `playback`, `muted`, `occluded`) and `missing`/`truncated` for what sampling could not provide
+4. `degraded` with `degrade_reason` reports a downgraded artifact, such as `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it
+5. `readiness`, present only with `--visual-ready`, reports the bounded paint wait: `satisfied`, `reason` (`satisfied`, `deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms`, `waited_ms` and `matches`. `complete` describes capture geometry only, so this is the field that says whether the frame shows what the page finally painted; on expiry `degraded` is also set with `readiness: <reason>`
+6. `error` reports a capture that could not happen at all, for example a non-HTML surface, a disabled policy, or a selector that matched nothing; the text read still succeeds
+7. `tiles` are the readable artifact for a tall page: a multi-megapixel image is downscaled by vision consumers until body text stops being legible
 
 ### Interactive map
 
@@ -263,6 +277,12 @@ needlex read https://www.wikipedia.org --visual viewport --explore --json
 {"explore": {"id": "exp_261209120000abcd", "url": "https://www.wikipedia.org/",
   "refs": 12, "steps": 0, "created_at": "...", "updated_at": "..."}}
 ```
+
+A responsive dialog keeps the CSS viewport it has been rendering in: the
+session records the effective viewport of the creating read, every `act`
+renders at that size, and `--viewport-width`/`--viewport-height` on `act`
+pin a different bounded size for that step (which the session then retains).
+A comparison started at 390 × 844 therefore stays at 390 × 844 across clicks.
 
 The next call acts on one control from the current map and returns a fresh read
 of the resulting page, with a new map, so each step's authorization is the map
@@ -399,9 +419,20 @@ rules.
 needlex fetch https://example.com --out-dir ./page-source
 needlex fetch https://example.com --assets --asset-origin https://cdn.example.com
 needlex fetch https://example.com/archive.zip --max-bytes 134217728
+needlex fetch https://example.com/a.zip https://example.com/b.zip https://example.com/c.zip
 ```
 
-`fetch` accepts an absolute HTTP(S) URL. With a navigation session it can use caller-provided headers, cookies, URL `user:password@` Basic auth, a custom proxy and TLS client settings. It saves
+`fetch` accepts an absolute HTTP(S) URL. Two to eight URLs run as one bounded
+parallel batch: at most 4 transfers overlap, and the result is one row per
+input URL in input order (`schema: needlex.fetch.batch.v1`), each with its own
+`outcome` (`downloaded`/`failed`), artifact reference or stable error `code`,
+so a caller retries exactly the failed items. Every item runs the
+single-download contract — same network policy, timeout, cancellation,
+per-item `--max-bytes` and per-item file cleanup — so the batch's total
+resource budget is bounded by the item count and the concurrency ceiling. A
+batch with any failed item exits 1 while still printing the full result;
+batch items write per-item directories under the managed downloads directory,
+so `--out-dir` and other per-request options need the single-URL form. With a navigation session it can use caller-provided headers, cookies, URL `user:password@` Basic auth, a custom proxy and TLS client settings. It saves
 the final successful response body after HTTP redirects and returns JSON with
 absolute local paths, requested and final URLs, HTTP status, MIME type,
 content encoding, byte counts and the SHA-256 of every saved file. Binary

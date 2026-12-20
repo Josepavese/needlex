@@ -109,6 +109,57 @@ func TestRequireExploreVisualExplainsMissingMap(t *testing.T) {
 	}
 }
 
+func TestExploreSessionRetainsTheEffectiveViewport(t *testing.T) {
+	service := &Service{explore: store.NewExploreStore(t.TempDir())}
+	response := &ReadResponse{
+		Document: core.Document{Title: "Fixture"},
+		Visual: &rendering.VisualCapture{
+			Capture:        "viewport",
+			ViewportWidth:  390,
+			ViewportHeight: 844,
+			Interactive: &rendering.VisualInteractive{
+				Elements: []rendering.VisualElement{{Ref: "e1", Kind: "button", Name: "Decline cookies"}},
+			},
+		},
+	}
+	if err := service.startExplore(response); err != nil {
+		t.Fatalf("startExplore: %v", err)
+	}
+	session, err := service.explore.Load(response.Explore.ID)
+	if err != nil {
+		t.Fatalf("load session: %v", err)
+	}
+	if session.ViewportWidth != 390 || session.ViewportHeight != 844 {
+		t.Fatalf("session viewport = %dx%d, want the effective 390x844", session.ViewportWidth, session.ViewportHeight)
+	}
+	// A later step without capture evidence must not lose the retained size.
+	response = &ReadResponse{
+		Document: core.Document{Title: "Fixture"},
+		Visual:   &rendering.VisualCapture{Capture: "viewport", Interactive: &rendering.VisualInteractive{Elements: []rendering.VisualElement{{Ref: "e1", Kind: "button"}}}},
+		Action:   &rendering.ActionResult{Action: "click", Ref: "e1"},
+	}
+	if err := service.completeExploreAction(response, session); err != nil {
+		t.Fatalf("completeExploreAction: %v", err)
+	}
+	session, _ = service.explore.Load(session.ID)
+	if session.ViewportWidth != 390 || session.ViewportHeight != 844 {
+		t.Fatalf("session viewport after act = %dx%d, want the retained 390x844", session.ViewportWidth, session.ViewportHeight)
+	}
+	// An explicit override on an act sticks for the steps that follow.
+	response = &ReadResponse{
+		Document: core.Document{Title: "Fixture"},
+		Visual:   &rendering.VisualCapture{Capture: "viewport", ViewportWidth: 1440, ViewportHeight: 900, Interactive: &rendering.VisualInteractive{Elements: []rendering.VisualElement{{Ref: "e1", Kind: "button"}}}},
+		Action:   &rendering.ActionResult{Action: "click", Ref: "e1"},
+	}
+	if err := service.completeExploreAction(response, session); err != nil {
+		t.Fatalf("completeExploreAction override: %v", err)
+	}
+	session, _ = service.explore.Load(session.ID)
+	if session.ViewportWidth != 1440 || session.ViewportHeight != 900 {
+		t.Fatalf("session viewport after override = %dx%d, want 1440x900", session.ViewportWidth, session.ViewportHeight)
+	}
+}
+
 func TestExplorePageURLFallsBackToTheDocumentURL(t *testing.T) {
 	response := &ReadResponse{Document: core.Document{URL: "https://example.com/a"}}
 	if got := explorePageURL(response, "https://fallback"); got != "https://example.com/a" {

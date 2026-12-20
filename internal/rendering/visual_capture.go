@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/josepavese/needlex/internal/config"
 )
 
 // VisualMode selects the page region a capture covers. Capture is evidence
@@ -65,6 +63,10 @@ type VisualRequest struct {
 	// browser default; both are required together.
 	ViewportWidth  int
 	ViewportHeight int
+	// Layout requests the bounded layout projection of the captured frame:
+	// heading geometry and computed typography, header/nav box and media
+	// state, sampled from the same render without supplied JavaScript.
+	Layout bool
 
 	MaxPixels   int64
 	MaxHeight   int
@@ -103,6 +105,7 @@ type VisualCapture struct {
 	Annotated      bool               `json:"annotated,omitempty"`
 	Complete       bool               `json:"complete"`
 	Readiness      *VisualReadiness   `json:"readiness,omitempty"`
+	Layout         *VisualLayout      `json:"layout,omitempty"`
 	CappedBy       string             `json:"capped_by,omitempty"`
 	LazyTriggered  bool               `json:"lazy_triggered,omitempty"`
 	Degraded       bool               `json:"degraded,omitempty"`
@@ -119,29 +122,6 @@ type VisualTile struct {
 	Height     int    `json:"height"`
 	Bytes      int64  `json:"bytes,omitempty"`
 	Downscaled bool   `json:"downscaled,omitempty"`
-}
-
-// resolveVisual fills zero limits from the configured policy.
-func (r Request) resolveVisual(policy config.RenderVisualConfig) Request {
-	visual := r.Visual
-	if visual.Mode == VisualOff {
-		return r
-	}
-	visual.MaxPixels = firstPositiveInt64(visual.MaxPixels, policy.MaxPixels)
-	visual.MaxHeight = firstPositiveInt(visual.MaxHeight, policy.MaxHeight)
-	visual.MaxBytes = firstPositiveInt64(visual.MaxBytes, policy.MaxBytes)
-	visual.TileHeight = firstPositiveInt(visual.TileHeight, policy.TileHeight)
-	visual.MaxTiles = firstPositiveInt(visual.MaxTiles, policy.MaxTiles)
-	visual.MaxElements = firstPositiveInt(visual.MaxElements, policy.MaxElements)
-	visual.ReadyTimeout = firstPositiveDuration(visual.ReadyTimeout, time.Duration(policy.ReadyTimeoutMS)*time.Millisecond)
-	if strings.TrimSpace(visual.Annotate) == "" {
-		visual.Annotate = VisualAnnotateOff
-		if policy.Annotate {
-			visual.Annotate = VisualAnnotateElements
-		}
-	}
-	r.Visual = visual
-	return r
 }
 
 // captureVisual materializes the requested region of the already-rendered
@@ -185,6 +165,16 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 	// The readiness wait gates the frame, not the text page: it runs after the
 	// lazy-load pass and before region resolution.
 	capture.applyVisualReadiness(ctx, cdp, sessionID, visual)
+	// The layout projection describes the same frame the raster is about to
+	// take, so it is sampled before the capture.
+	if visual.Layout {
+		if layout, layoutErr := collectVisualLayout(ctx, cdp, sessionID); layoutErr == nil {
+			capture.Layout = layout
+		} else {
+			capture.Degraded = true
+			capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "layout_sample_failed: "+layoutErr.Error())
+		}
+	}
 	if visual.Mode == VisualRegion && visual.Rect == nil {
 		rect, rectErr := resolveVisualSelectorRect(ctx, cdp, sessionID, visual.Selector)
 		if rectErr != nil {

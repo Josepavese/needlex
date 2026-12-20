@@ -22,12 +22,19 @@ func (r Runner) loadExploreSession(id string) (store.ExploreSession, error) {
 }
 
 // actVisualRequest captures the page an action lands on. The new map is the
-// next step's map, so it always carries annotation.
-func (r Runner) actVisualRequest(cfg config.Config, targetURL string) (rendering.VisualRequest, error) {
+// next step's map, so it always carries annotation. A responsive dialog keeps
+// the CSS viewport the session has been rendering in; an explicit override on
+// the act call wins and is bounded by the same limits as on a read.
+func (r Runner) actVisualRequest(cfg config.Config, session store.ExploreSession, viewportWidth, viewportHeight int) (rendering.VisualRequest, error) {
+	if viewportWidth == 0 && viewportHeight == 0 {
+		viewportWidth, viewportHeight = session.ViewportWidth, session.ViewportHeight
+	}
 	return visualRequest(visualOptions{
-		Mode:   string(rendering.VisualViewport),
-		Render: "required",
-	}, cfg, r.storeRoot, targetURL)
+		Mode:           string(rendering.VisualViewport),
+		Render:         "required",
+		ViewportWidth:  viewportWidth,
+		ViewportHeight: viewportHeight,
+	}, cfg, r.storeRoot, session.URL)
 }
 
 // actionFromSurfaces maps the two caller phrases (--click/--type on the CLI,

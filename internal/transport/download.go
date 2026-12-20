@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	downloadUsage = "needlex fetch <url> [--config path] [--out-dir NEW_DIR] [--assets] [--asset-origin ORIGIN]... [--max-bytes N] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]"
+	downloadUsage = "needlex fetch <url> [url...] [--config path] [--out-dir NEW_DIR] [--assets] [--asset-origin ORIGIN]... [--max-bytes N] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]"
 	webFetchTool  = "web_fetch"
 )
 
@@ -31,7 +31,7 @@ func (r Runner) runFetch(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		writeUsage(fs.Output(), downloadUsage, "Save original HTTP(S) response bytes and print file paths as JSON. This HTTP-only surface does not render and does not accept render_cookie_origins or render_header_origins; use read, query, crawl or act for rendered pages.")
+		writeUsage(fs.Output(), downloadUsage, "Save original HTTP(S) response bytes and print file paths as JSON. Two to eight URLs run as one bounded parallel batch: the result is one row per input URL, in input order, so failed items can be retried alone. Batch items write per-item directories under the managed downloads directory (--out-dir and per-request options need the single form). This HTTP-only surface does not render and does not accept render_cookie_origins or render_header_origins; use read, query, crawl or act for rendered pages.")
 		fs.PrintDefaults()
 	}
 	var request pipeline.DownloadRequest
@@ -52,7 +52,8 @@ func (r Runner) runFetch(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if fs.NArg() != 1 {
+	if fs.NArg() < 1 || fs.NArg() > pipeline.MaxDownloadBatchItems {
+		fmt.Fprintf(stderr, "fetch: 1 to %d URLs per call, got %d\n", pipeline.MaxDownloadBatchItems, fs.NArg())
 		writeUsage(stderr, downloadUsage)
 		return 2
 	}
@@ -60,9 +61,51 @@ func (r Runner) runFetch(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "fetch: --max-bytes must be positive")
 		return 2
 	}
+	if fs.NArg() > 1 && strings.TrimSpace(destination) != "" {
+		fmt.Fprintln(stderr, "fetch: a batch writes per-item directories under the managed downloads directory; use the single-URL form for --out-dir")
+		return 2
+	}
 	cfg, ok := r.loadConfigOrExit(configPath, stderr)
 	if !ok {
 		return 1
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stop := platform.WatchShutdown(cancel)
+	defer stop()
+	r.operationContext = ctx
+	if fs.NArg() > 1 {
+		requests := make([]pipeline.DownloadRequest, 0, fs.NArg())
+		for _, rawURL := range fs.Args() {
+			sessionRuntime, targetURL, loadErr := session.load(cfg, rawURL)
+			if loadErr != nil {
+				fmt.Fprintf(stderr, "fetch: code=%s error=%v\n", pipeline.DownloadErrorCode(loadErr), loadErr)
+				return 1
+			}
+			if sessionRuntime != nil && (sessionRuntime.HasRenderCookieOrigins() || sessionRuntime.HasRenderHeaderOrigins()) {
+				fmt.Fprintln(stderr, "fetch: render_cookie_origins and render_header_origins apply only to rendered reads (read, query, crawl, act); fetch does not render")
+				return 2
+			}
+			item := request
+			item.URL = targetURL
+			item.Session = sessionRuntime
+			item.Egress = platform.NewEgress(cfg.EgressPolicy())
+			requests = append(requests, item)
+		}
+		batch, err := r.downloadBatch(requests)
+		if err != nil {
+			fmt.Fprintf(stderr, "fetch: code=%s error=%v\n", pipeline.DownloadErrorCode(err), err)
+			return 1
+		}
+		// The rows are the batch contract; the exit code also tells a shell
+		// that some items failed so their URLs can be retried alone.
+		if code := r.writeJSON(stdout, stderr, "fetch", batch); code != 0 {
+			return code
+		}
+		if batch.Failed > 0 {
+			return 1
+		}
+		return 0
 	}
 	sessionRuntime, targetURL, err := session.load(cfg, fs.Arg(0))
 	if err != nil {
@@ -76,11 +119,6 @@ func (r Runner) runFetch(args []string, stdout, stderr io.Writer) int {
 	request.URL = targetURL
 	request.Session = sessionRuntime
 	request.Egress = platform.NewEgress(cfg.EgressPolicy())
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	stop := platform.WatchShutdown(cancel)
-	defer stop()
-	r.operationContext = ctx
 	result, err := r.download(request, destination)
 	if err != nil {
 		fmt.Fprintf(stderr, "fetch: code=%s error=%v\n", pipeline.DownloadErrorCode(err), err)
@@ -99,6 +137,20 @@ func (r Runner) download(request pipeline.DownloadRequest, destination string) (
 	managedDirectory := platform.NewStateLayout(r.storeRoot).DownloadsDir
 	return pipeline.Download(ctx, request, func() (platform.DownloadDirectory, error) {
 		return platform.NewDownloadDirectory(managedDirectory, destination)
+	})
+}
+
+// downloadBatch runs independent downloads with a bounded overlap. Every item
+// gets its own managed directory and the exact single-download contract; the
+// batch only schedules them and reports outcomes in input order.
+func (r Runner) downloadBatch(requests []pipeline.DownloadRequest) (pipeline.DownloadBatchResult, error) {
+	parent := r.operationContext
+	if parent == nil {
+		parent = context.Background()
+	}
+	managedDirectory := platform.NewStateLayout(r.storeRoot).DownloadsDir
+	return pipeline.DownloadBatch(parent, requests, func() (platform.DownloadDirectory, error) {
+		return platform.NewDownloadDirectory(managedDirectory, "")
 	})
 }
 
@@ -123,7 +175,44 @@ func (r Runner) callMCPFetchTool(args map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
-	session, targetURL, err := sessionFromMCPArgs(args, cfg, stringArg(args, "url"))
+	urls, err := stringListArg(args, "urls")
+	if err != nil {
+		return nil, err
+	}
+	single := strings.TrimSpace(stringArg(args, "url"))
+	if single != "" && len(urls) > 0 {
+		return nil, errors.New("web_fetch takes exactly one of url or urls")
+	}
+	if single == "" && len(urls) == 0 {
+		return nil, errors.New("web_fetch requires url for one download or urls for a bounded batch")
+	}
+	egress := platform.NewEgress(cfg.EgressPolicy())
+	if len(urls) > 0 {
+		if len(urls) < 2 || len(urls) > pipeline.MaxDownloadBatchItems {
+			return nil, fmt.Errorf("urls must carry 2 to %d items; use url for a single download", pipeline.MaxDownloadBatchItems)
+		}
+		requests := make([]pipeline.DownloadRequest, 0, len(urls))
+		for _, rawURL := range urls {
+			itemSession, targetURL, sessionErr := sessionFromMCPArgs(args, cfg, rawURL)
+			if sessionErr != nil {
+				return nil, sessionErr
+			}
+			if itemSession != nil && (itemSession.HasRenderCookieOrigins() || itemSession.HasRenderHeaderOrigins()) {
+				return nil, errors.New("render_cookie_origins and render_header_origins apply only to rendered reads (web_read, web_query, web_crawl, web_act); web_fetch does not render")
+			}
+			requests = append(requests, pipeline.DownloadRequest{
+				URL: targetURL, Assets: boolArg(args, "assets"),
+				AssetOrigins: origins, MaxBytes: int64(maxBytes), Session: itemSession,
+				Egress: egress,
+			})
+		}
+		batch, err := r.downloadBatch(requests)
+		if err != nil {
+			return nil, fmt.Errorf("fetch failed: code=%s: %w", pipeline.DownloadErrorCode(err), err)
+		}
+		return mcpToolResult(map[string]any{"kind": "raw_download_batch", "download_batch": batch}, nil), nil
+	}
+	session, targetURL, err := sessionFromMCPArgs(args, cfg, single)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +222,7 @@ func (r Runner) callMCPFetchTool(args map[string]any) (map[string]any, error) {
 	result, err := r.download(pipeline.DownloadRequest{
 		URL: targetURL, Assets: boolArg(args, "assets"),
 		AssetOrigins: origins, MaxBytes: int64(maxBytes), Session: session,
-		Egress: platform.NewEgress(cfg.EgressPolicy()),
+		Egress: egress,
 	}, "")
 	if err != nil {
 		return nil, fmt.Errorf("fetch failed: code=%s: %w", pipeline.DownloadErrorCode(err), err)
@@ -145,16 +234,21 @@ func (r Runner) callMCPFetchTool(args map[string]any) (map[string]any, error) {
 func mcpFetchTool() mcpTool {
 	schema := toolSchema(withSessionToolSchema(map[string]any{
 		"url":           map[string]any{"type": "string", "description": "Absolute HTTP(S) URL of the page or file."},
+		"urls":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Bounded batch of 2-8 independent absolute HTTP(S) URLs, downloaded with a small overlap (at most 4 transfers in flight). The result is one row per input URL, in input order, each with its own outcome and artifact reference, so a caller can retry exactly the failed items. Each item runs the single-download contract (same policy, timeout, cancellation, per-item max_bytes and per-item file cleanup); a failed item never affects the others. Mutually exclusive with url."},
 		"assets":        map[string]any{"type": "boolean", "default": false, "description": "Also download directly linked CSS, JavaScript, images, fonts, media and other binary assets from HTML. Only the final page origin and explicitly allowed origins are fetched."},
 		"asset_origins": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Extra asset origins (scheme, host and optional port), for example a trusted CDN. Requires assets=true."},
 		"max_bytes":     map[string]any{"type": "integer", "minimum": 1, "default": pipeline.DefaultDownloadMaxBytes, "description": "Maximum total bytes for the page and all downloaded assets. A failed download discards its files."},
 	}), "url")
+	schema["anyOf"] = []any{
+		map[string]any{"required": []string{"url"}},
+		map[string]any{"required": []string{"urls"}},
+	}
 	// Fetch is HTTP-only; do not advertise render options it rejects.
 	delete(schema["properties"].(map[string]any), "render_cookie_origins")
 	delete(schema["properties"].(map[string]any), "render_header_origins")
 	return mcpTool{
 		Name:        webFetchTool,
-		Description: "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence. This tool does not render, so render_cookie_origins and render_header_origins are not accepted.",
-		InputSchema: schemaExamples(schema, map[string]any{"url": "https://example.com", "assets": true}),
+		Description: "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence. Pass urls for a bounded parallel batch of 2-8 independent downloads (one result row per input URL, in input order). This tool does not render, so render_cookie_origins and render_header_origins are not accepted.",
+		InputSchema: schemaExamples(schema, map[string]any{"url": "https://example.com", "assets": true}, map[string]any{"urls": []string{"https://example.com/a.zip", "https://example.com/b.zip"}}),
 	}
 }

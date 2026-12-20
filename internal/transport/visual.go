@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"flag"
 	"fmt"
-	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -27,6 +26,7 @@ type visualFlags struct {
 	readyTimeout   int64
 	viewportWidth  int
 	viewportHeight int
+	layout         bool
 }
 
 // visualViewportMax bounds a caller-pinned CSS viewport. It is a layout
@@ -44,11 +44,12 @@ func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
 	fs.Int64Var(&flags.readyTimeout, "visual-ready-timeout", 0, "readiness wait deadline in milliseconds (default render.visual.ready_timeout_ms; the render deadline always caps it)")
 	fs.IntVar(&flags.viewportWidth, "viewport-width", 0, "pin the render's CSS viewport width in pixels (1-4096, requires --visual and --viewport-height); applied before layout so responsive breakpoints are exercised")
 	fs.IntVar(&flags.viewportHeight, "viewport-height", 0, "pin the render's CSS viewport height in pixels (1-4096, requires --visual and --viewport-width)")
+	fs.BoolVar(&flags.layout, "visual-layout", false, "add the bounded layout projection to the receipt: visible heading geometry and computed font, header/nav box, media state (requires --visual)")
 	return flags
 }
 
 func (f *visualFlags) options(renderMode string) visualOptions {
-	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout, ViewportWidth: f.viewportWidth, ViewportHeight: f.viewportHeight}
+	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout, ViewportWidth: f.viewportWidth, ViewportHeight: f.viewportHeight, Layout: f.layout}
 }
 
 // visualOptions is the raw caller input shared by the CLI and MCP surfaces.
@@ -63,6 +64,7 @@ type visualOptions struct {
 	ReadyTimeoutMS int64
 	ViewportWidth  int
 	ViewportHeight int
+	Layout         bool
 }
 
 // visualRequest validates caller input and fixes the artifact destination. One
@@ -111,6 +113,9 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 	if viewportWidth > 0 && mode == rendering.VisualOff {
 		return rendering.VisualRequest{}, fmt.Errorf("viewport_width and viewport_height require visual=viewport, full, or region; the capture receipt reports the effective viewport")
 	}
+	if options.Layout && mode == rendering.VisualOff {
+		return rendering.VisualRequest{}, fmt.Errorf("visual_layout requires visual=viewport, full, or region; the projection describes one captured frame")
+	}
 	if mode == rendering.VisualOff {
 		return rendering.VisualRequest{}, nil
 	}
@@ -128,6 +133,7 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 		ReadyCondition: ready,
 		ViewportWidth:  viewportWidth,
 		ViewportHeight: viewportHeight,
+		Layout:         options.Layout,
 	}
 	if options.ReadyTimeoutMS > 0 {
 		request.ReadyTimeout = time.Duration(options.ReadyTimeoutMS) * time.Millisecond
@@ -207,89 +213,8 @@ func visualRequestFromMCP(args map[string]any, cfg config.Config, stateRoot, tar
 	if viewportHeight, ok := intArg(args, "viewport_height"); ok {
 		options.ViewportHeight = viewportHeight
 	}
+	if _, ok := args["visual_layout"]; ok {
+		options.Layout = boolArg(args, "visual_layout")
+	}
 	return visualRequest(options, cfg, stateRoot, targetURL)
-}
-
-// renderVisualText keeps the human-readable read output honest about the
-// artifact: dimensions, coverage, degradation and the file to open.
-func renderVisualText(w io.Writer, visual *rendering.VisualCapture) {
-	if visual == nil {
-		return
-	}
-	if visual.Error != "" {
-		fmt.Fprintf(w, "Visual: unavailable (%s)\n", visual.Error)
-		return
-	}
-	fmt.Fprintf(w, "Visual: %s %dx%d %s", visual.Mode, visual.Width, visual.Height, humanByteSize(visual.Bytes))
-	if visual.ViewportWidth > 0 && (visual.ViewportWidth != visual.Width || visual.ViewportHeight != visual.Height) {
-		fmt.Fprintf(w, " viewport=%dx%d", visual.ViewportWidth, visual.ViewportHeight)
-	}
-	if visual.Complete {
-		fmt.Fprint(w, " complete")
-	} else if visual.CappedBy != "" {
-		fmt.Fprintf(w, " capped=%s", visual.CappedBy)
-	}
-	if readiness := visual.Readiness; readiness != nil {
-		if readiness.Satisfied {
-			fmt.Fprint(w, " ready")
-		} else {
-			fmt.Fprintf(w, " unready=%s", readiness.Reason)
-		}
-	}
-	if visual.Degraded {
-		fmt.Fprintf(w, " degraded=%s", visual.DegradeReason)
-	}
-	if len(visual.Tiles) > 0 {
-		fmt.Fprintf(w, " tiles=%d", len(visual.Tiles))
-	}
-	fmt.Fprintf(w, " Path: %s\n", visual.Path)
-	renderInteractiveText(w, visual)
-}
-
-// renderInteractiveText explains the map in the same place the operator looks
-// for the image: totals per kind, whether it is drawn, and where the full list
-// lives. The legend itself is carried by the manifest and the skills.
-func renderInteractiveText(w io.Writer, visual *rendering.VisualCapture) {
-	interactive := visual.Interactive
-	if interactive == nil {
-		return
-	}
-	if interactive.Error != "" {
-		fmt.Fprintf(w, "Interactive: unavailable (%s)\n", interactive.Error)
-		return
-	}
-	fmt.Fprintf(w, "Interactive: %d visible", interactive.Total)
-	if len(interactive.Elements) > 0 {
-		fmt.Fprintf(w, ", %d boxed", len(interactive.Elements))
-	}
-	for _, legend := range interactive.Legend {
-		if count := interactive.Counts[legend.Kind]; count > 0 {
-			fmt.Fprintf(w, " %s=%d", strings.ToLower(legend.Kind), count)
-		}
-	}
-	if interactive.Annotated {
-		fmt.Fprint(w, " annotated")
-	}
-	if interactive.Truncated {
-		fmt.Fprint(w, " truncated")
-	}
-	if interactive.Path != "" {
-		fmt.Fprintf(w, " Map: %s", interactive.Path)
-	}
-	fmt.Fprintln(w)
-}
-
-func humanByteSize(bytes int64) string {
-	const unit = 1024
-	if bytes < unit {
-		return fmt.Sprintf("%dB", bytes)
-	}
-	value := float64(bytes)
-	for _, suffix := range []string{"KB", "MB", "GB"} {
-		value /= unit
-		if value < unit {
-			return fmt.Sprintf("%.1f%s", value, suffix)
-		}
-	}
-	return fmt.Sprintf("%.1fTB", value/unit)
 }

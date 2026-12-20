@@ -87,3 +87,26 @@ func (r chromiumRenderer) resolveRequest(req Request) Request {
 	req = req.resolveVisual(r.cfg.Visual)
 	return req
 }
+
+// resolveVisual fills zero visual limits from the configured policy.
+func (r Request) resolveVisual(policy config.RenderVisualConfig) Request {
+	visual := r.Visual
+	if visual.Mode == VisualOff {
+		return r
+	}
+	visual.MaxPixels = firstPositiveInt64(visual.MaxPixels, policy.MaxPixels)
+	visual.MaxHeight = firstPositiveInt(visual.MaxHeight, policy.MaxHeight)
+	visual.MaxBytes = firstPositiveInt64(visual.MaxBytes, policy.MaxBytes)
+	visual.TileHeight = firstPositiveInt(visual.TileHeight, policy.TileHeight)
+	visual.MaxTiles = firstPositiveInt(visual.MaxTiles, policy.MaxTiles)
+	visual.MaxElements = firstPositiveInt(visual.MaxElements, policy.MaxElements)
+	visual.ReadyTimeout = firstPositiveDuration(visual.ReadyTimeout, time.Duration(policy.ReadyTimeoutMS)*time.Millisecond)
+	if strings.TrimSpace(visual.Annotate) == "" {
+		visual.Annotate = VisualAnnotateOff
+		if policy.Annotate {
+			visual.Annotate = VisualAnnotateElements
+		}
+	}
+	r.Visual = visual
+	return r
+}

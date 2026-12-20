@@ -49,14 +49,20 @@ type ExploreStep struct {
 }
 
 type ExploreSession struct {
-	Schema    string           `json:"schema"`
-	ID        string           `json:"id"`
-	URL       string           `json:"url"`
-	Title     string           `json:"title,omitempty"`
-	CreatedAt time.Time        `json:"created_at"`
-	UpdatedAt time.Time        `json:"updated_at"`
-	Elements  []ExploreElement `json:"elements"`
-	Steps     []ExploreStep    `json:"steps,omitempty"`
+	Schema string `json:"schema"`
+	ID     string `json:"id"`
+	URL    string `json:"url"`
+	Title  string `json:"title,omitempty"`
+	// ViewportWidth and ViewportHeight retain the CSS viewport the dialog has
+	// been rendering in, read back from the capture that created or last
+	// continued the session. Later actions default to it so a responsive
+	// comparison survives beyond the first read.
+	ViewportWidth  int              `json:"viewport_width,omitempty"`
+	ViewportHeight int              `json:"viewport_height,omitempty"`
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
+	Elements       []ExploreElement `json:"elements"`
+	Steps          []ExploreStep    `json:"steps,omitempty"`
 }
 
 // ExploreStore persists explore sessions under the state root. It owns both

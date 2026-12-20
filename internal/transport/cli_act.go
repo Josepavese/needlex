@@ -18,6 +18,7 @@ func (r Runner) runAct(args []string, stdout, stderr io.Writer) int {
 	var enter bool
 	var session sessionFlags
 	var jsonOut bool
+	var viewportWidth, viewportHeight int
 	fs.StringVar(&configPath, "config", "", "path to JSON config file")
 	session.register(fs)
 	session.registerRenderOrigins(fs)
@@ -25,6 +26,8 @@ func (r Runner) runAct(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&typeRef, "type", "", "ref of the field to fill: e3, or campo 2")
 	fs.StringVar(&text, "text", "", "text to enter with --type")
 	fs.BoolVar(&enter, "enter", false, "press Enter after --type, submitting the form in the same page state")
+	fs.IntVar(&viewportWidth, "viewport-width", 0, "pin the render's CSS viewport width in pixels (1-4096, requires --viewport-height); default: the session's retained viewport")
+	fs.IntVar(&viewportHeight, "viewport-height", 0, "pin the render's CSS viewport height in pixels (1-4096, requires --viewport-width)")
 	fs.BoolVar(&jsonOut, "json", false, "emit JSON output")
 	fs.StringVar(&jsonMode, "json-mode", jsonModeCompact, "json output mode: compact or full")
 
@@ -65,7 +68,7 @@ func (r Runner) runAct(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return r.reportCLIErrorCode(stderr, "act", err, map[string]any{"phase": "session"}, 2)
 	}
-	visual, err := r.actVisualRequest(cfg, stored.URL)
+	visual, err := r.actVisualRequest(cfg, stored, viewportWidth, viewportHeight)
 	if err != nil {
 		return r.reportCLIErrorCode(stderr, "act", err, map[string]any{"phase": "visual"}, 2)
 	}
@@ -89,5 +92,5 @@ func (r Runner) runAct(args []string, stdout, stderr io.Writer) int {
 }
 
 func writeActUsage(w io.Writer) {
-	writeUsage(w, "needlex act <session-id> (--click REF | --type REF --text TEXT [--enter]) [--json] [--json-mode compact|full] [--config path] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]", "REF is e1 from the map or a kind and position: bottone 1, link 2, campo 3")
+	writeUsage(w, "needlex act <session-id> (--click REF | --type REF --text TEXT [--enter]) [--json] [--json-mode compact|full] [--config path] [--viewport-width PX] [--viewport-height PX] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--render-cookie-origin ORIGIN]... [--render-header-origin ORIGIN]... [--browser-profile DIR] [--browser-profile-name NAME]", "REF is e1 from the map or a kind and position: bottone 1, link 2, campo 3")
 }

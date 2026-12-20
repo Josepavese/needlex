@@ -27,6 +27,7 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 		readyTimeoutMS int64
 		viewportWidth  int
 		viewportHeight int
+		layout         bool
 	}{
 		{
 			name:  "full page",
@@ -76,6 +77,14 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			viewportWidth:  390,
 			viewportHeight: 844,
 		},
+		{
+			name:   "layout projection",
+			cli:    []string{"--visual", "viewport", "--visual-layout"},
+			mcp:    map[string]any{"visual": "viewport", "visual_layout": true},
+			mode:   rendering.VisualViewport,
+			tiles:  false,
+			layout: true,
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -109,6 +118,9 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			if seen.Visual.ViewportWidth != testCase.viewportWidth || seen.Visual.ViewportHeight != testCase.viewportHeight {
 				t.Fatalf("CLI visual viewport = %dx%d, want %dx%d", seen.Visual.ViewportWidth, seen.Visual.ViewportHeight, testCase.viewportWidth, testCase.viewportHeight)
 			}
+			if seen.Visual.Layout != testCase.layout {
+				t.Fatalf("CLI visual layout = %t, want %t", seen.Visual.Layout, testCase.layout)
+			}
 			if !strings.HasPrefix(seen.Visual.Dir, filepath.Join(root, "visual")) {
 				t.Fatalf("CLI visual dir = %q, want a directory under the state root", seen.Visual.Dir)
 			}
@@ -129,6 +141,9 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			}
 			if seen.Visual.ViewportWidth != testCase.viewportWidth || seen.Visual.ViewportHeight != testCase.viewportHeight {
 				t.Fatalf("MCP visual viewport = %dx%d, want %dx%d", seen.Visual.ViewportWidth, seen.Visual.ViewportHeight, testCase.viewportWidth, testCase.viewportHeight)
+			}
+			if seen.Visual.Layout != testCase.layout {
+				t.Fatalf("MCP visual layout = %t, want %t", seen.Visual.Layout, testCase.layout)
 			}
 		})
 	}
@@ -153,6 +168,7 @@ func TestVisualOptionRejectsAmbiguousCaptureScope(t *testing.T) {
 		{"viewport without capture", []string{"--viewport-width", "390", "--viewport-height", "844"}, "viewport_width and viewport_height require visual="},
 		{"half viewport", []string{"--visual", "viewport", "--viewport-width", "390"}, "must be set together"},
 		{"viewport out of bounds", []string{"--visual", "viewport", "--viewport-width", "5000", "--viewport-height", "900"}, "between 1 and 4096"},
+		{"layout without capture", []string{"--visual-layout"}, "visual_layout requires visual="},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

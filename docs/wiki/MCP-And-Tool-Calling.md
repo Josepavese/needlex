@@ -34,10 +34,10 @@ Current MCP tool set:
 | Tool | Required input | What it does | CLI equivalent |
 | --- | --- | --- | --- |
 | `web_read` | `url` | Turn one URL into compact proof-backed context. `explore: true` starts a dialog and returns `explore.id`; `visual` adds a raster from the same render; PDFs add `document_extraction`; `include_diagnostics: true` opts into bulky detail. | `needlex read` |
-| `web_act` | `session_id`, `action`, `ref` | Exactly one click or type on the current `explore` map, then a fresh read and a new map. `type` also needs `text`; optional `submit: true` presses Enter. | `needlex act` |
+| `web_act` | `session_id`, `action`, `ref` | Exactly one click or type on the current `explore` map, then a fresh read and a new map. `type` also needs `text`; optional `submit: true` presses Enter; optional `viewport_width`/`viewport_height` pin one step's CSS viewport (default: the session's retained viewport). | `needlex act` |
 | `web_query` | `goal` | Goal-oriented routing from a verified `seed_url`; `same_site_links` is the normal mode, `off` is exact-page only, and `web_search` is experimental explicit opt-in. | `needlex query` |
 | `web_crawl` | `seed_url` | Bounded link traversal from a seed with `max_pages`, `max_depth`, and `same_domain`. | `needlex crawl` |
-| `web_fetch` | `url` | Save original HTTP bytes and linked assets to local paths, with HTTP metadata and SHA-256. It does not render. | `needlex fetch` |
+| `web_fetch` | `url` or `urls` | Save original HTTP bytes and linked assets to local paths, with HTTP metadata and SHA-256. `urls` (2-8) runs a bounded parallel batch with one result row per input URL. It does not render. | `needlex fetch` |
 | `web_proof` | one of `trace_id`, `proof_id`, `chunk_id` | Saved proof records: source span and recorded transformations behind an excerpt. Not a fresh fetch. | `needlex proof` |
 | `web_replay` | `trace_id` | Deterministic replay of a stored trace with stage completion. It audits an existing run; it is not a live retrieval retry. | `needlex replay` |
 | `web_diff` | `trace_a`, `trace_b` | Changed stages between two stored traces, for run-to-run comparison or source drift investigation. | `needlex diff` |
@@ -200,6 +200,16 @@ binary file. It works independently of semantic retrieval.
 {"url":"https://example.com","assets":true,"asset_origins":["https://cdn.example.com"]}
 ```
 
+Pass `urls` (2-8 independent absolute URLs, mutually exclusive with `url`) for
+a bounded parallel batch: at most 4 transfers overlap and the reply under
+`structuredContent.download_batch` (`"schema": "needlex.fetch.batch.v1"`)
+carries one row per input URL in input order, each with its `outcome`
+(`downloaded`/`failed`), artifact reference or stable error `code`, so a
+caller retries exactly the failed items. Every item runs the single-download
+contract — same network policy, timeout, cancellation, per-item `max_bytes`
+and per-item file cleanup — so the batch's total resource budget is bounded
+by the item count and the concurrency ceiling.
+
 The tool saves files on the MCP host and returns their absolute paths under
 `structuredContent.download` with HTTP metadata and a `sha256` digest. The
 download object is a versioned receipt identified by
@@ -258,14 +268,15 @@ compact packet then carries `visual_capture` next to the excerpts:
 3. `complete: false` plus `capped_by` reports coverage cut by `render.visual.max_pixels` or `render.visual.max_height`; `page_height` reports the full page height
 4. `visual_ready` is an opt-in paint-readiness gate: a CSS selector that must match at least one painted element (non-empty box, visible computed style) before the raster is taken, for pages that paint late (a delayed video hero, a hydration layer, a spinner replaced by content). The wait is bounded by `visual_ready_timeout_ms` (default `render.visual.ready_timeout_ms`, 10000) and by the render deadline; on expiry the frame is still returned but `visual_capture.readiness` reports `satisfied: false` with `reason` (`satisfied`, `deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms`, `waited_ms` and `matches`, and the capture is marked `degraded` with `readiness: <reason>`. `complete` stays a geometry field, so `readiness` is what says whether the frame shows what the page finally painted
 5. `viewport_width`/`viewport_height` (1-4096 CSS pixels, both together) pin the layout viewport before navigation, so responsive breakpoints render at the requested size for mobile-versus-desktop comparisons; the receipt's `viewport_width`/`viewport_height` report the effective viewport that validated the comparison. They require a capture mode
-6. `degraded`/`degrade_reason` reports a downgraded artifact, and `error` reports a capture that could not happen while the text read still succeeded
-7. `tiles` are the readable artifact for a tall page
-8. `visual_annotate` is `elements` (default) or `off`: `elements` draws a box in the kind color, a numbered ref and a legend band, while `off` returns a clean image and no map
-9. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a real click/pointer listener or a `javascript:` href, and a `role=link` or `href="#"` control with no destination is reported as `js`
-10. `visual_capture.interactive` carries the same map as text: `total`, `captured`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `label`, `placeholder`, `required`, `filled`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json` (up to 2,000 controls, `collection_limit`; its own `truncated` reports that bound)
-11. `ref` is valid for one capture; `key` is a stable hash of the DOM path for correlating captures; `body_height` is the page area while `height` includes the legend band
-12. the map walks open shadow roots and same-origin iframes, and input boxes are tinted when filled with the input type printed at their right edge
-13. capture is evidence only: no OCR, no ranking input, and no clicking or typing while the map is built
+6. `visual_layout: true` adds the bounded layout projection (`visual_capture.layout`) from the same frame: `primary_heading` with its box and computed font, visible heading landmarks with `headings_total`/`headings_truncated` (a `display:none` responsive duplicate is not counted), the `header_nav` box and position, and `media` with an explicit state (`absent`/`hidden`/`visible` plus dimensions, `ready_state`, `playback`, `muted` and a center-point `occluded` hit-test that exposes a fixed panel over the hero); `missing`/`truncated` say what sampling could not provide. It requires a capture mode
+7. `degraded`/`degrade_reason` reports a downgraded artifact, and `error` reports a capture that could not happen while the text read still succeeded
+8. `tiles` are the readable artifact for a tall page
+9. `visual_annotate` is `elements` (default) or `off`: `elements` draws a box in the kind color, a numbered ref and a legend band, while `off` returns a clean image and no map
+10. the kinds are `link` (#1E6FFF), `button` (#12A150), `input` (#E0930B), `js` (#A855F7) and `disabled` (#6B7280); `js` is a non-native control driven by a real click/pointer listener or a `javascript:` href, and a `role=link` or `href="#"` control with no destination is reported as `js`
+11. `visual_capture.interactive` carries the same map as text: `total`, `captured`, `counts`, `legend`, the first `render.visual.max_elements` `elements` (`ref`, `key`, `kind`, `tag`, `role`, `name`, `href`, `label`, `placeholder`, `required`, `filled`, `scripted`, `disabled`, `rect` in page coordinates) and `path` to the complete `interactive.json` (up to 2,000 controls, `collection_limit`; its own `truncated` reports that bound)
+12. `ref` is valid for one capture; `key` is a stable hash of the DOM path for correlating captures; `body_height` is the page area while `height` includes the legend band
+13. the map walks open shadow roots and same-origin iframes, and input boxes are tinted when filled with the input type printed at their right edge
+14. capture is evidence only: no OCR, no ranking input, and no clicking or typing while the map is built
 
 `web_read` with `explore: true` starts a dialog session instead of ending at
 the map:
@@ -290,6 +301,7 @@ new map:
 5. each call reopens the stored URL, so DOM state not represented in the URL (open menus, toggles, typed text) is not carried to the next call; navigation and form submits are
 6. a link inside a same-origin iframe navigates that frame, so `navigated` can stay false while the new map shows the frame's new content
 7. session files live under the state root (`explore/`), are private to the user, expire after 7 days and keep the last 50 steps
+8. a responsive dialog keeps the CSS viewport of its creating read (recorded from the effective viewport of the capture); `viewport_width`/`viewport_height` pin a different bounded size for one step, which the session then retains
 
 ## Mapping
 
