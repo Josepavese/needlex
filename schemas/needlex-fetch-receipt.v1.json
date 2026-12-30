@@ -77,6 +77,57 @@
         "sha256": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "media_tracks": {
+          "$ref": "#/$defs/media_tracks"
+        }
+      }
+    },
+    "media_tracks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_sha256",
+        "state",
+        "audio",
+        "video_tracks",
+        "audio_tracks"
+      ],
+      "properties": {
+        "artifact_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "container": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "analyzed",
+            "unsupported",
+            "invalid",
+            "digest_mismatch"
+          ]
+        },
+        "audio": {
+          "type": "string",
+          "enum": [
+            "present",
+            "absent",
+            "unknown"
+          ]
+        },
+        "video_tracks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "audio_tracks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string"
         }
       }
     }

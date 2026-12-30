@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	downloadUsage = "needlex fetch <url> [url...] [--config path] [--out-dir NEW_DIR] [--assets] [--asset-origin ORIGIN]... [--max-bytes N] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]"
+	downloadUsage = "needlex fetch <url> [url...] [--config path] [--out-dir NEW_DIR] [--assets] [--asset-origin ORIGIN]... [--media-tracks] [--max-bytes N] [--session path] [--header NAME:VALUE]... [--cookie NAME=VALUE]... [--browser-profile DIR] [--browser-profile-name NAME]"
 	webFetchTool  = "web_fetch"
 )
 
@@ -41,6 +41,7 @@ func (r Runner) runFetch(args []string, stdout, stderr io.Writer) int {
 	session.register(fs)
 	fs.StringVar(&destination, "out-dir", "", "new output directory (default: a new directory under NEEDLEX_HOME/downloads)")
 	fs.BoolVar(&request.Assets, "assets", false, "also download linked stylesheets, scripts, images, fonts, media and other binary assets")
+	fs.BoolVar(&request.MediaTracks, "media-tracks", false, "add a bounded metadata-only media-track summary (audio present/absent/unknown) tied to each saved artifact digest")
 	fs.Func("asset-origin", "allow an additional asset origin; repeat for multiple origins", func(origin string) error {
 		request.AssetOrigins = append(request.AssetOrigins, origin)
 		return nil
@@ -164,6 +165,14 @@ func (r Runner) callMCPFetchTool(args map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	mediaTracks := false
+	if value := args["media_tracks"]; value != nil {
+		flag, ok := value.(bool)
+		if !ok {
+			return nil, errors.New("media_tracks must be a boolean")
+		}
+		mediaTracks = flag
+	}
 	var maxBytes int
 	if args["max_bytes"] != nil {
 		var ok bool
@@ -203,7 +212,8 @@ func (r Runner) callMCPFetchTool(args map[string]any) (map[string]any, error) {
 			requests = append(requests, pipeline.DownloadRequest{
 				URL: targetURL, Assets: boolArg(args, "assets"),
 				AssetOrigins: origins, MaxBytes: int64(maxBytes), Session: itemSession,
-				Egress: egress,
+				MediaTracks: mediaTracks,
+				Egress:      egress,
 			})
 		}
 		batch, err := r.downloadBatch(requests)
@@ -222,7 +232,8 @@ func (r Runner) callMCPFetchTool(args map[string]any) (map[string]any, error) {
 	result, err := r.download(pipeline.DownloadRequest{
 		URL: targetURL, Assets: boolArg(args, "assets"),
 		AssetOrigins: origins, MaxBytes: int64(maxBytes), Session: session,
-		Egress: egress,
+		MediaTracks: mediaTracks,
+		Egress:      egress,
 	}, "")
 	if err != nil {
 		return nil, fmt.Errorf("fetch failed: code=%s: %w", pipeline.DownloadErrorCode(err), err)
@@ -238,6 +249,7 @@ func mcpFetchTool() mcpTool {
 		"assets":        map[string]any{"type": "boolean", "default": false, "description": "Also download directly linked CSS, JavaScript, images, fonts, media and other binary assets from HTML. Only the final page origin and explicitly allowed origins are fetched."},
 		"asset_origins": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Extra asset origins (scheme, host and optional port), for example a trusted CDN. Requires assets=true."},
 		"max_bytes":     map[string]any{"type": "integer", "minimum": 1, "default": pipeline.DefaultDownloadMaxBytes, "description": "Maximum total bytes for the page and all downloaded assets. A failed download discards its files."},
+		"media_tracks":  map[string]any{"type": "boolean", "default": false, "description": "Add a bounded metadata-only media-track summary to each saved artifact, tied to its SHA-256 digest. It distinguishes audio present, audio absent and unknown/unsupported/invalid, so a malformed or truncated MP4 is never reported as audio-free. Existing callers that omit it keep the same receipt."},
 	}), "url")
 	schema["anyOf"] = []any{
 		map[string]any{"required": []string{"url"}},
@@ -248,7 +260,7 @@ func mcpFetchTool() mcpTool {
 	delete(schema["properties"].(map[string]any), "render_header_origins")
 	return mcpTool{
 		Name:        webFetchTool,
-		Description: "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence. Pass urls for a bounded parallel batch of 2-8 independent downloads (one result row per input URL, in input order). This tool does not render, so render_cookie_origins and render_header_origins are not accepted.",
+		Description: "Download the original HTTP response body, including binary files, to the local Needle-X downloads directory. Returns file paths and HTTP metadata. Use for exact bytes; use web_read for evidence. Pass media_tracks=true for a bounded metadata-only MP4 track summary tied to the artifact digest (audio present/absent/unknown). Pass urls for a bounded parallel batch of 2-8 independent downloads (one result row per input URL, in input order). This tool does not render, so render_cookie_origins and render_header_origins are not accepted.",
 		InputSchema: schemaExamples(schema, map[string]any{"url": "https://example.com", "assets": true}, map[string]any{"urls": []string{"https://example.com/a.zip", "https://example.com/b.zip"}}),
 	}
 }

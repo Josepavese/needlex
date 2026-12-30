@@ -356,7 +356,7 @@ type interactiveManifest struct {
 
 // writeInteractiveManifest stores the complete map beside the image, because
 // the packet carries only the head of the list.
-func writeInteractiveManifest(dir string, interactive *VisualInteractive) (string, error) {
+func writeInteractiveManifest(store *platform.CaptureStore, interactive *VisualInteractive) (string, error) {
 	data, err := json.MarshalIndent(interactiveManifest{
 		Total:           interactive.Total,
 		Captured:        interactive.Captured,
@@ -372,7 +372,7 @@ func writeInteractiveManifest(dir string, interactive *VisualInteractive) (strin
 	if err != nil {
 		return "", err
 	}
-	return platform.WriteCaptureArtifact(dir, "interactive.json", append(data, '\n'))
+	return store.Write("interactive.json", append(data, '\n'))
 }
 
 // captureInteractive reads the actionable map. A failure is reported in the

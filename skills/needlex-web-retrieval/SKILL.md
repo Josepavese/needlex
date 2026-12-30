@@ -1,6 +1,6 @@
 ---
 name: needlex-web-retrieval
-version: v0.1.71
+version: v0.1.72
 description: Use Needle-X to read agent-selected URLs, inspect annotated page images and maps of links, buttons and inputs, and perform one explicit mapped click, type or scroll step whose transient page state is rebuilt from the session's journey. Trigger for compact source evidence, visual page orientation, locating controls, checking what a page actually paints, same-site exploration from a verified seed, or choosing between evidence reading, raw downloads and browser interaction.
 ---
 
@@ -110,6 +110,11 @@ needlex.fetch.receipt.v1`) with a `sha256` of each saved file. For a page and
 its directly linked stylesheets, scripts, images, fonts, media and other binary assets, set `assets: true` and add any
 trusted CDN origins to `asset_origins`. Use `needlex fetch` from CLI when that
 command is available.
+When the artifact is a video or media file, pass `media_tracks: true`
+(`--media-tracks`) to add a bounded metadata-only track summary tied to that
+digest: `audio` is `present`, `absent` or `unknown`. Treat `unknown`,
+`unsupported`, `invalid` or a digest mismatch as uninspected, never as
+audio-free.
 
 Prefer MCP tools when available. The server exposes eleven tools, grouped by
 the job they do:
@@ -155,7 +160,9 @@ the job they do:
    linked assets matter. Pass `urls` (2-8 independent URLs) for a bounded
    parallel batch: one result row per input URL in input order, each with its
    own outcome and artifact reference or stable error code, so failed items
-   can be retried alone. It does not render, so it does not accept
+   can be retried alone. Set `media_tracks: true` for a bounded metadata-only
+   MP4 track summary tied to the artifact digest when audio presence matters.
+   It does not render, so it does not accept
    `render_cookie_origins` or `render_header_origins`; use `web_read` for
    evidence and rendered access.
 
@@ -328,6 +335,7 @@ Needle-X compacted the selected documentation page, but the requested data depen
 1. `viewport` captures the visible frame. `full` captures the whole page within `render.visual.max_pixels` and `render.visual.max_height`. `region` captures `visual_region` (`x,y,width,height` in page CSS pixels) or the box of `visual_selector`.
 2. `viewport_width`/`viewport_height` (1-4096 CSS pixels, both together) pin the layout viewport before navigation, for mobile-versus-desktop comparisons on responsive pages: the breakpoint renders at the requested size instead of being cropped after layout, and the receipt's `viewport_width`/`viewport_height` report the effective viewport so the comparison can be validated. They require a capture mode. A dialog session retains the viewport of its creating read across `web_act` steps (override per step with the same arguments on `web_act`).
 3. `visual_layout` (`--visual-layout`) adds the bounded layout projection to the receipt: the primary visible heading with its bounding box and computed font, the visible heading landmarks in page coordinates (a `display:none` responsive duplicate is not counted), the header/nav box, and the media state (`absent`/`hidden`/`visible` with dimensions, ready state, playback and an `occluded` hit-test that exposes a fixed consent panel over the hero). Use it when a comparison depends on typography or media state; `missing`/`truncated` say what sampling could not provide. It requires a capture mode.
+   The same projection also reports `sections` in rendered order with vertical bounds and `assets` grouped by the browser-selected image/media URL, preserving repeated placements with `rect`, containing `section`/`section_ordinal`, `loaded`/`state` and `visible`/`clipped`. `sections_total`/`assets_total`/`asset_placements_total`, truncation flags and `limits` state the sample bounds; `visual_layout_limit` (`--visual-layout-limit`) lowers them explicitly. Use it to compare responsive selected URLs and section/card geometry without fetching extra variants.
 4. Asking for a raster forces a render: it is the same browser session, the same cookies, the same final URL, and the same egress policy as the text in the same packet. `visual` with `render: "off"` is rejected instead of silently returning nothing.
 5. `complete: false` means coverage stopped short. `capped_by` says why (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the full page height, so a partial capture is never mistaken for the whole page. `complete` is geometry only.
 6. `visual_ready` (`--visual-ready`) is the opt-in paint-readiness gate for pages that paint late (a delayed video hero, a hydration layer, a spinner replaced by content): give the CSS selector of the element that names the painted state, and the capture waits until that selector matches a painted element before rasterizing. The wait is bounded by `visual_ready_timeout_ms` (`--visual-ready-timeout`, default `render.visual.ready_timeout_ms` = 10000 ms) and by the render deadline. When the deadline expires the frame is still returned, but `visual_capture.readiness` reports `satisfied: false` with `reason` (`deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms` and `waited_ms`, and the capture is marked `degraded` — treat such a frame as the loading state, not as the final page. A condition is meaningless without a capture mode and is rejected without one.
@@ -335,7 +343,7 @@ Needle-X compacted the selected documentation page, but the requested data depen
 8. `tiles` are the readable artifact for a tall page. A multi-megapixel image is downscaled by vision consumers until body text stops being legible, so read `tile-001.png` and its siblings instead of the full raster when you need to read text. `downscaled: true` marks a tile wider than a vision consumer ingests without reduction.
 9. `error` reports a capture that could not happen at all (no browser path, disabled by config, selector matched nothing, non-HTML surface). The text read still succeeds; do not invent an image when `error` is set.
 10. Capture is read-only evidence. It never becomes ranking text, it is never OCR, and building a map triggers no clicks or typing; the only input dispatch is an explicit dialog step (`web_act` / `needlex act`), which runs before the response capture and is reported in `action`.
-11. Artifacts live under the state root `visual/` directory and are pruned with `needlex prune`. In MCP responses the paths are absolute; open the listed file instead of re-capturing.
+11. Artifacts live under the state root `visual/` directory and are pruned with `needlex prune`; `visual_capture.output` reports `caller_owned: false` and `persistent_copies: true`. Pass `visual_output_dir` (`--visual-output-dir`) to write beneath a caller-owned directory instead: the manifest then reports `caller_owned: true` and `persistent_copies: false`, all paths stay inside that directory, and the caller can retire the rasters without losing trace/proof/fingerprint metadata in the state root. In MCP responses the paths are absolute; open the listed file instead of re-capturing.
 12. Two rendering facts are visible in the raster: `position:fixed`/`sticky` chrome is painted at its viewport offset, so a sticky header can appear once inside a `full` capture; and a `visual_selector` on a `display:contents` landmark resolves to the union of its painted descendants instead of failing with a zero box.
 
 ### Reading the interactive map

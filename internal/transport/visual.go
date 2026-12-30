@@ -27,6 +27,8 @@ type visualFlags struct {
 	viewportWidth  int
 	viewportHeight int
 	layout         bool
+	layoutSamples  int
+	outputDir      string
 }
 
 // visualViewportMax bounds a caller-pinned CSS viewport. It is a layout
@@ -45,11 +47,13 @@ func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
 	fs.IntVar(&flags.viewportWidth, "viewport-width", 0, "pin the render's CSS viewport width in pixels (1-4096, requires --visual and --viewport-height); applied before layout so responsive breakpoints are exercised")
 	fs.IntVar(&flags.viewportHeight, "viewport-height", 0, "pin the render's CSS viewport height in pixels (1-4096, requires --visual and --viewport-width)")
 	fs.BoolVar(&flags.layout, "visual-layout", false, "add the bounded layout projection to the receipt: visible heading geometry and computed font, header/nav box, media state (requires --visual)")
+	fs.IntVar(&flags.layoutSamples, "visual-layout-limit", 0, "bound each layout projection list (sections, distinct selected assets and placements per asset); defaults to render.visual.max_layout_samples")
+	fs.StringVar(&flags.outputDir, "visual-output-dir", "", "caller-owned directory for visual artifacts instead of the persistent state tree; report output.caller_owned and output.persistent_copies")
 	return flags
 }
 
 func (f *visualFlags) options(renderMode string) visualOptions {
-	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout, ViewportWidth: f.viewportWidth, ViewportHeight: f.viewportHeight, Layout: f.layout}
+	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout, ViewportWidth: f.viewportWidth, ViewportHeight: f.viewportHeight, Layout: f.layout, LayoutSamples: f.layoutSamples, OutputDir: f.outputDir}
 }
 
 // visualOptions is the raw caller input shared by the CLI and MCP surfaces.
@@ -65,7 +69,11 @@ type visualOptions struct {
 	ViewportWidth  int
 	ViewportHeight int
 	Layout         bool
+	LayoutSamples  int
+	OutputDir      string
 }
+
+const visualLayoutSamplesMax = 200
 
 // visualRequest validates caller input and fixes the artifact destination. One
 // owner for this decision keeps `read` and `web_read` on the same contract.
@@ -116,6 +124,17 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 	if options.Layout && mode == rendering.VisualOff {
 		return rendering.VisualRequest{}, fmt.Errorf("visual_layout requires visual=viewport, full, or region; the projection describes one captured frame")
 	}
+	if options.LayoutSamples != 0 {
+		if !options.Layout {
+			return rendering.VisualRequest{}, fmt.Errorf("visual_layout_limit requires visual_layout=true")
+		}
+		if options.LayoutSamples < 1 || options.LayoutSamples > visualLayoutSamplesMax {
+			return rendering.VisualRequest{}, fmt.Errorf("visual_layout_limit must be between 1 and %d", visualLayoutSamplesMax)
+		}
+	}
+	if strings.TrimSpace(options.OutputDir) != "" && mode == rendering.VisualOff {
+		return rendering.VisualRequest{}, fmt.Errorf("visual_output_dir requires visual=viewport, full, or region")
+	}
 	if mode == rendering.VisualOff {
 		return rendering.VisualRequest{}, nil
 	}
@@ -134,6 +153,7 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 		ViewportWidth:  viewportWidth,
 		ViewportHeight: viewportHeight,
 		Layout:         options.Layout,
+		LayoutSamples:  options.LayoutSamples,
 	}
 	if options.ReadyTimeoutMS > 0 {
 		request.ReadyTimeout = time.Duration(options.ReadyTimeoutMS) * time.Millisecond
@@ -148,7 +168,18 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 		}
 		request.Rect = &rect
 	}
+	visualRoot := platform.NewStateLayout(stateRoot).VisualDir
+	request.Root = visualRoot
 	request.Dir = visualCaptureDir(stateRoot, targetURL)
+	if outputDir := strings.TrimSpace(options.OutputDir); outputDir != "" {
+		callerRoot, rootErr := platform.PrepareCallerCaptureRoot(outputDir)
+		if rootErr != nil {
+			return rendering.VisualRequest{}, rootErr
+		}
+		request.Root = callerRoot
+		request.Dir = visualCaptureDirUnder(callerRoot, targetURL)
+		request.CallerOwned = true
+	}
 	return request, nil
 }
 
@@ -175,10 +206,14 @@ func parseVisualRegion(value string) (rendering.VisualRect, error) {
 // visualCaptureDir is the owned artifact location for one capture. The date
 // directory keeps operator inspection obvious; the stamp keeps captures apart.
 func visualCaptureDir(stateRoot, targetURL string) string {
+	return visualCaptureDirUnder(platform.NewStateLayout(stateRoot).VisualDir, targetURL)
+}
+
+func visualCaptureDirUnder(base, targetURL string) string {
 	now := time.Now().UTC()
 	stamp := strings.ReplaceAll(now.Format("20060102T150405.000000"), ".", "")
 	return filepath.Join(
-		platform.NewStateLayout(stateRoot).VisualDir,
+		base,
 		now.Format("20060102"),
 		fmt.Sprintf("%s-%s", stamp, visualURLHash(targetURL)),
 	)
@@ -216,5 +251,9 @@ func visualRequestFromMCP(args map[string]any, cfg config.Config, stateRoot, tar
 	if _, ok := args["visual_layout"]; ok {
 		options.Layout = boolArg(args, "visual_layout")
 	}
+	if limit, ok := intArg(args, "visual_layout_limit"); ok {
+		options.LayoutSamples = limit
+	}
+	options.OutputDir = stringArg(args, "visual_output_dir")
 	return visualRequest(options, cfg, stateRoot, targetURL)
 }

@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/josepavese/needlex/internal/platform"
 )
 
 func testVisualPNG(t *testing.T, width, height int) []byte {
@@ -139,7 +141,12 @@ func TestInteractiveManifestReportsCollectionTruncation(t *testing.T) {
 	result.Truncated = true
 	interactive := prepareInteractive(result, nil, 2)
 	dir := t.TempDir()
-	path, err := writeInteractiveManifest(dir, interactive)
+	store, err := platform.OpenCaptureStore(dir, "")
+	if err != nil {
+		t.Fatalf("open capture store: %v", err)
+	}
+	defer store.Close()
+	path, err := writeInteractiveManifest(store, interactive)
 	if err != nil {
 		t.Fatalf("write manifest: %v", err)
 	}
@@ -161,7 +168,12 @@ func TestInteractiveManifestReportsCollectionTruncation(t *testing.T) {
 func TestInteractiveManifestCarriesTheWholeCapture(t *testing.T) {
 	interactive := prepareInteractive(testInteractiveResult(), nil, 2)
 	dir := t.TempDir()
-	path, err := writeInteractiveManifest(dir, interactive)
+	store, err := platform.OpenCaptureStore(dir, "")
+	if err != nil {
+		t.Fatalf("open capture store: %v", err)
+	}
+	defer store.Close()
+	path, err := writeInteractiveManifest(store, interactive)
 	if err != nil {
 		t.Fatalf("write manifest: %v", err)
 	}

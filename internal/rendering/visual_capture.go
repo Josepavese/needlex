@@ -67,6 +67,13 @@ type VisualRequest struct {
 	// heading geometry and computed typography, header/nav box and media
 	// state, sampled from the same render without supplied JavaScript.
 	Layout bool
+	// LayoutSamples bounds the section and selected-asset lists of the layout
+	// projection; zero resolves from the configured visual policy.
+	LayoutSamples int
+	// Root optionally confines artifact writes beneath a caller-owned root.
+	// CallerOwned makes the output contract explicit in the manifest.
+	Root        string
+	CallerOwned bool
 
 	MaxPixels   int64
 	MaxHeight   int
@@ -106,6 +113,7 @@ type VisualCapture struct {
 	Complete       bool               `json:"complete"`
 	Readiness      *VisualReadiness   `json:"readiness,omitempty"`
 	Layout         *VisualLayout      `json:"layout,omitempty"`
+	Output         *VisualOutput      `json:"output,omitempty"`
 	CappedBy       string             `json:"capped_by,omitempty"`
 	LazyTriggered  bool               `json:"lazy_triggered,omitempty"`
 	Degraded       bool               `json:"degraded,omitempty"`
@@ -168,7 +176,7 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 	// The layout projection describes the same frame the raster is about to
 	// take, so it is sampled before the capture.
 	if visual.Layout {
-		if layout, layoutErr := collectVisualLayout(ctx, cdp, sessionID); layoutErr == nil {
+		if layout, layoutErr := collectVisualLayout(ctx, cdp, sessionID, visual.LayoutSamples); layoutErr == nil {
 			capture.Layout = layout
 		} else {
 			capture.Degraded = true
@@ -247,33 +255,6 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 	capture.Height = height
 	capture.Bytes = int64(len(shot.data))
 
-	path, err := writeVisualCapture(visual.Dir, visual.Mode, shot.format, shot.data)
-	if err != nil {
-		capture.Error = err.Error()
-		return capture
-	}
-	capture.Path = path
-
-	if interactive := capture.Interactive; interactive != nil {
-		if manifestPath, manifestErr := writeInteractiveManifest(visual.Dir, interactive); manifestErr == nil {
-			interactive.Path = manifestPath
-		} else {
-			capture.Degraded = true
-			capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "interactive_manifest_failed: "+manifestErr.Error())
-		}
-	}
-
-	if visual.Tiles && height > visual.TileHeight {
-		bodyHeight := height
-		if capture.BodyHeight > 0 {
-			bodyHeight = capture.BodyHeight
-		}
-		tiles, tileErr := writeVisualTiles(visual.Dir, shot.data, bodyHeight, visual.TileHeight, visual.MaxTiles)
-		if tileErr != nil {
-			capture.Degraded = true
-			capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "tiles_failed: "+tileErr.Error())
-		}
-		capture.Tiles = tiles
-	}
+	writeCaptureArtifacts(visual, capture, shot)
 	return capture
 }

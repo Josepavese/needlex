@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path"
 	"strings"
 	"testing"
 	"time"
@@ -220,4 +221,168 @@ func TestExecRendererVisualLayoutStatesMissingMedia(t *testing.T) {
 	if !strings.Contains(missing, "media") {
 		t.Fatalf("missing = %v, must name media when the frame has none", layout.Missing)
 	}
+}
+
+// visualLayoutAssetPage is the acceptance fixture for the selected-asset and
+// section projection: a responsive picture selects a different URL at each
+// width, a repeated image keeps both placements, two labelled sections and a
+// horizontally clipped card rail carry boxes, and one image never loads.
+func visualLayoutAssetPage(t *testing.T) *httptest.Server {
+	t.Helper()
+	png := testVisualPNG(t, 20, 20)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<!doctype html><html><head><style>
+body{margin:0;font-family:sans-serif}
+section{padding:8px;border-bottom:1px solid #ccc}
+.rail{display:flex;width:220px;overflow-x:hidden;gap:4px}
+.rail img{flex:0 0 180px;height:60px}
+</style></head><body>
+<picture><source media="(min-width: 768px)" srcset="/wide.png"><img src="/narrow.png" width="120" height="60"></picture>
+<h1>Responsive assets</h1>
+<section aria-label="Story"><h2>Story</h2><img src="/hero.png" width="80" height="40"><img src="/hero.png" width="80" height="40"></section>
+<section aria-label="Rail"><h2>Rail</h2><div class="rail">
+  <img src="/card.png" width="180" height="60"><img src="/card.png" width="180" height="60"><img src="/card.png" width="180" height="60">
+</div></section>
+<section aria-label="Unloaded"><h2>Unloaded</h2><img src="/broken.png" width="80" height="40"></section>
+</body></html>`))
+			return
+		}
+		if r.URL.Path == "/broken.png" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(png)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestExecRendererVisualLayoutProjectsSelectedAssetsAndSections(t *testing.T) {
+	browserPath := runnableBrowserOrSkip(t)
+	server := visualLayoutAssetPage(t)
+	renderer := testRenderer(browserPath, 60*time.Second)
+	for _, testCase := range []struct {
+		name      string
+		width     int
+		height    int
+		heroAsset string
+	}{
+		{name: "mobile", width: 390, height: 844, heroAsset: "/narrow.png"},
+		{name: "desktop", width: 1440, height: 900, heroAsset: "/wide.png"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			page, err := renderer.Render(context.Background(), Request{
+				URL:     server.URL,
+				Timeout: 60 * time.Second,
+				Visual: VisualRequest{
+					Mode:           VisualViewport,
+					Dir:            t.TempDir(),
+					Annotate:       VisualAnnotateOff,
+					ViewportWidth:  testCase.width,
+					ViewportHeight: testCase.height,
+					Layout:         true,
+				},
+			})
+			if err != nil {
+				t.Fatalf("render at %dx%d: %v", testCase.width, testCase.height, err)
+			}
+			visual := page.Visual
+			if visual == nil || visual.Error != "" || visual.Layout == nil {
+				t.Fatalf("visual manifest = %+v, want a layout projection", visual)
+			}
+			layout := visual.Layout
+			if len(layout.Sections) != 3 || layout.SectionsTotal != 3 {
+				t.Fatalf("sections = %+v total=%d, want three primary labelled sections", layout.Sections, layout.SectionsTotal)
+			}
+			wantLabels := []string{"Story", "Rail", "Unloaded"}
+			for index, want := range wantLabels {
+				if layout.Sections[index].Label != want || layout.Sections[index].Rect == nil {
+					t.Fatalf("section %d = %+v, want %q with bounds", index, layout.Sections[index], want)
+				}
+			}
+			if layout.Sections[0].Rect.Y >= layout.Sections[1].Rect.Y || layout.Sections[1].Rect.Y >= layout.Sections[2].Rect.Y {
+				t.Fatalf("section bounds are not in rendered order: %+v", layout.Sections)
+			}
+			assets := map[string]VisualAsset{}
+			for _, asset := range layout.Assets {
+				assets[path.Base(strings.Split(asset.URL, "?")[0])] = asset
+			}
+			if _, ok := assets[strings.TrimPrefix(testCase.heroAsset, "/")]; !ok {
+				t.Fatalf("assets = %v, want the browser-selected %s at width %d", assetNames(layout.Assets), testCase.heroAsset, testCase.width)
+			}
+			for _, unwanted := range []string{"wide.png", "narrow.png"} {
+				if unwanted == strings.TrimPrefix(testCase.heroAsset, "/") {
+					continue
+				}
+				if _, ok := assets[unwanted]; ok {
+					t.Fatalf("assets include unselected variant %s at width %d", unwanted, testCase.width)
+				}
+			}
+			if hero := assets["hero.png"]; len(hero.Placements) != 2 {
+				t.Fatalf("repeated hero placements = %+v, want both preserved", hero.Placements)
+			}
+			rail := assets["card.png"]
+			if len(rail.Placements) != 3 {
+				t.Fatalf("rail placements = %+v, want three preserved", rail.Placements)
+			}
+			first, second, third := rail.Placements[0], rail.Placements[1], rail.Placements[2]
+			if first.Section != "Rail" || first.SectionOrdinal != 2 {
+				t.Fatalf("rail placement section = %q/%d, want Rail/2", first.Section, first.SectionOrdinal)
+			}
+			if first.Rect == nil || second.Rect == nil || third.Rect == nil || first.Rect.Y != second.Rect.Y || second.Rect.Y != third.Rect.Y {
+				t.Fatalf("rail placements = %+v, want one horizontal row", rail.Placements)
+			}
+			if first.Rect.X >= second.Rect.X || second.Rect.X >= third.Rect.X {
+				t.Fatalf("rail x positions = %v/%v/%v, want horizontal progression", first.Rect.X, second.Rect.X, third.Rect.X)
+			}
+			if !second.Clipped || third.Visible {
+				t.Fatalf("rail placements = %+v, want clipped middle and invisible last card in the rail", rail.Placements)
+			}
+			unloaded := assets["broken.png"]
+			if len(unloaded.Placements) != 1 || unloaded.Placements[0].Loaded || unloaded.Placements[0].State == "loaded" {
+				t.Fatalf("unloaded placement = %+v, want explicit unloaded state", unloaded.Placements)
+			}
+		})
+	}
+}
+
+func TestExecRendererVisualLayoutReportsExplicitSampleLimit(t *testing.T) {
+	browserPath := runnableBrowserOrSkip(t)
+	server := visualLayoutAssetPage(t)
+	renderer := testRenderer(browserPath, 60*time.Second)
+	page, err := renderer.Render(context.Background(), Request{
+		URL:     server.URL,
+		Timeout: 60 * time.Second,
+		Visual: VisualRequest{
+			Mode:          VisualViewport,
+			Dir:           t.TempDir(),
+			Annotate:      VisualAnnotateOff,
+			Layout:        true,
+			LayoutSamples: 1,
+		},
+	})
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	layout := page.Visual.Layout
+	if layout == nil || layout.Limits == nil || layout.Limits.Sections != 1 || layout.Limits.Assets != 1 {
+		t.Fatalf("limits = %+v, want explicit limit 1", layout)
+	}
+	if !layout.SectionsTruncated || len(layout.Sections) != 1 || layout.SectionsTotal <= 1 {
+		t.Fatalf("sections = %+v total=%d truncated=%t, want an explicit truncated sample", layout.Sections, layout.SectionsTotal, layout.SectionsTruncated)
+	}
+	if !layout.AssetsTruncated || len(layout.Assets) != 1 || layout.AssetsTotal <= 1 {
+		t.Fatalf("assets = %+v total=%d truncated=%t, want an explicit truncated sample", layout.Assets, layout.AssetsTotal, layout.AssetsTruncated)
+	}
+}
+
+func assetNames(assets []VisualAsset) []string {
+	names := make([]string, 0, len(assets))
+	for _, asset := range assets {
+		names = append(names, asset.URL)
+	}
+	return names
 }

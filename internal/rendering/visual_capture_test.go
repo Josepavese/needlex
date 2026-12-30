@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -382,5 +383,68 @@ func TestExecRendererReportsVisualUnavailableOnDumpDOMFallback(t *testing.T) {
 	}
 	if page.Visual.Capture != "unavailable" {
 		t.Fatalf("fallback capture = %q, want unavailable", page.Visual.Capture)
+	}
+}
+
+func TestExecRendererCallerOwnedCaptureStaysInOutputRoot(t *testing.T) {
+	browserPath := runnableBrowserOrSkip(t)
+	server := visualTestPage(t)
+	renderer := testRenderer(browserPath, 60*time.Second)
+	callerRoot := t.TempDir()
+	for index := 0; index < 2; index++ {
+		dir := filepath.Join(callerRoot, fmt.Sprintf("capture-%d", index+1))
+		page, err := renderer.Render(context.Background(), Request{
+			URL:     server.URL,
+			Timeout: 60 * time.Second,
+			Visual: VisualRequest{
+				Mode:        VisualViewport,
+				Dir:         dir,
+				Root:        callerRoot,
+				CallerOwned: true,
+				Annotate:    VisualAnnotateOff,
+			},
+		})
+		if err != nil {
+			t.Fatalf("render %d: %v", index, err)
+		}
+		visual := page.Visual
+		if visual == nil || visual.Error != "" || visual.Output == nil {
+			t.Fatalf("manifest = %+v, want caller-owned output metadata", visual)
+		}
+		if !visual.Output.CallerOwned || visual.Output.PersistentCopies || visual.Output.Directory != dir {
+			t.Fatalf("output = %+v, want caller-owned with no persistent copy at %q", visual.Output, dir)
+		}
+		if !strings.HasPrefix(visual.Path, dir+string(filepath.Separator)) {
+			t.Fatalf("artifact path %q escaped the caller directory %q", visual.Path, dir)
+		}
+		if _, err := os.Stat(visual.Path); err != nil {
+			t.Fatalf("stat caller artifact: %v", err)
+		}
+	}
+	// A failed capture writes nothing outside and reports the error.
+	failed, err := renderer.Render(context.Background(), Request{
+		URL:     server.URL,
+		Timeout: 60 * time.Second,
+		Visual: VisualRequest{
+			Mode:        VisualRegion,
+			Selector:    "#does-not-exist",
+			Dir:         filepath.Join(callerRoot, "failed"),
+			Root:        callerRoot,
+			CallerOwned: true,
+			Annotate:    VisualAnnotateOff,
+		},
+	})
+	if err != nil {
+		t.Fatalf("failed render returned transport error: %v", err)
+	}
+	if failed.Visual == nil || failed.Visual.Error == "" {
+		t.Fatalf("failed visual = %+v, want an explicit error", failed.Visual)
+	}
+	if _, err := os.Stat(filepath.Join(callerRoot, "failed")); !os.IsNotExist(err) {
+		t.Fatalf("failed capture left a caller directory: %v", err)
+	}
+	// The caller can retire its rasters by deleting its own tree.
+	if err := os.RemoveAll(callerRoot); err != nil {
+		t.Fatalf("retire caller rasters: %v", err)
 	}
 }

@@ -61,6 +61,7 @@ func (c *Config) applyIntEnv(env map[string]string) error {
 		{"NEEDLEX_RENDER_VISUAL_TILE_HEIGHT", &c.Render.Visual.TileHeight},
 		{"NEEDLEX_RENDER_VISUAL_MAX_TILES", &c.Render.Visual.MaxTiles},
 		{"NEEDLEX_RENDER_VISUAL_MAX_ELEMENTS", &c.Render.Visual.MaxElements},
+		{"NEEDLEX_RENDER_VISUAL_MAX_LAYOUT_SAMPLES", &c.Render.Visual.MaxLayoutSamples},
 		{"NEEDLEX_EMBEDDING_CACHE_MAX_ENTRIES", &c.Semantic.EmbeddingCache.MaxEntries},
 		{"NEEDLEX_MEMORY_MAX_DOCUMENTS", &c.Memory.MaxDocuments},
 		{"NEEDLEX_MEMORY_MAX_EDGES", &c.Memory.MaxEdges},

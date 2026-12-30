@@ -145,6 +145,22 @@ func oppositeVisualViewportDimension(dimension string) string {
 func visualLayoutSchema() map[string]any {
 	return map[string]any{
 		"type":        "boolean",
-		"description": "Add the bounded layout projection to the receipt (visual_capture.layout), sampled from the same render with no supplied JavaScript and no extra navigation: the primary visible heading with its bounding box and computed font (family, size, weight, line height), the bounded list of visible heading landmarks in page coordinates (headings_total/headings_truncated, so a responsive duplicate that is display:none is not counted), the header/nav box and position, and the media state (absent/hidden/visible with dimensions, ready state, playback and a center-point occlusion hit-test that exposes a fixed panel covering the hero). Absent sections are listed in missing and bounded lists report truncation. Independent of the raster and the control map. Requires visual.",
+		"description": "Add the bounded layout projection to the receipt (visual_capture.layout), sampled from the same render with no supplied JavaScript and no extra navigation: the primary visible heading with its bounding box and computed font (family, size, weight, line height), the bounded list of visible heading landmarks in page coordinates (headings_total/headings_truncated, so a responsive duplicate that is display:none is not counted), the header/nav box and position, the media state (absent/hidden/visible with dimensions, ready state, playback and a center-point occlusion hit-test that exposes a fixed panel covering the hero), primary rendered section outlines in document order with their vertical bounds, and selected image/media URLs grouped by the URL the browser actually chose at this viewport (repeated URLs keep their placements, with the containing section ordinal/label, rendered box, loaded/unobserved state and clipping visibility). Absent sections are listed in missing; sections_total/assets_total/asset_placements_total, the truncated flags and limits report sample bounds. Independent of the raster and the control map. Requires visual.",
+	}
+}
+
+func visualLayoutLimitSchema() map[string]any {
+	return map[string]any{
+		"type":        "integer",
+		"minimum":     1,
+		"maximum":     visualLayoutSamplesMax,
+		"description": "Bound each layout projection list (sections, distinct selected assets and placements per asset); defaults to render.visual.max_layout_samples. A lower explicit limit reports sections_truncated/assets_truncated and the effective limits in visual_capture.layout. Requires visual_layout=true.",
+	}
+}
+
+func visualOutputDirSchema() map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"description": "Caller-owned directory for visual capture artifacts instead of the persistent state visual tree. The capture writes beneath this directory only and reports visual_capture.output.caller_owned=true with persistent_copies=false, so the caller can retire the rasters without losing reading metadata (trace/proof/fingerprint remain in the state root). Requires visual.",
 	}
 }

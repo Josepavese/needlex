@@ -160,6 +160,8 @@ needlex read https://example.com/docs --json --visual full
 needlex read https://example.com/pricing --json --visual-region 0,0,1440,900
 needlex read https://example.com/pricing --json --visual-selector "#compare"
 needlex read https://example.com/launch --json --visual viewport --visual-ready "#hero-content"
+needlex read https://example.com/launch --json --visual viewport --visual-layout --visual-layout-limit 8
+needlex read https://example.com/launch --json --visual full --visual-output-dir ./renders
 ```
 
 `--visual` accepts `viewport`, `full`, or `region`. `--visual-region` and
@@ -207,6 +209,8 @@ The compact packet adds a manifest beside the excerpts:
   "format": "png", "bytes": 4821330, "width": 1440, "height": 18420,
   "page_width": 1440, "page_height": 18420, "complete": true,
   "lazy_triggered": true,
+  "output": {"directory": "<state>/visual/20260104/20260104T101500-1f3c9a21",
+    "caller_owned": false, "persistent_copies": true},
   "tiles": [{"path": "<state>/visual/.../tile-001.png", "y": 0, "height": 1600}]
 }}
 ```
@@ -215,7 +219,8 @@ Read the manifest before trusting the image:
 
 1. `complete: false` means coverage stopped short; `capped_by` names the binding limit (`max_height`, `max_pixels`, `capture_failed`) and `page_height` reports the real page height
 2. `viewport_width`/`viewport_height` report the effective layout viewport the frame was rendered in, which is what validates a pinned responsive comparison (`--viewport-width`/`--viewport-height`)
-3. `layout`, present only with `--visual-layout`, is the bounded layout projection: `primary_heading` (text, level, `rect`, `font`, `occluded`), `headings`/`headings_total`/`headings_truncated`, `header_nav` (box, `position`, `visible`), `media` (`state` `absent`/`hidden`/`visible` plus `tag`, `rect`, `ready_state`, `playback`, `muted`, `occluded`) and `missing`/`truncated` for what sampling could not provide
+3. `layout`, present only with `--visual-layout`, is the bounded layout projection: `primary_heading` (text, level, `rect`, `font`, `occluded`), `headings`/`headings_total`/`headings_truncated`, `header_nav` (box, `position`, `visible`), `media` (`state` `absent`/`hidden`/`visible` plus `tag`, `rect`, `ready_state`, `playback`, `muted`, `occluded`), `sections` in rendered order with `ordinal`, `label` and `rect` bounds, and `assets` grouped by the URL the browser selected at this viewport (`url`, `kind`, `url_truncated`, and `placements` with `rect`, `section`/`section_ordinal`, `loaded`/`state`, `visible`/`clipped`). Repeated selected URLs keep every placement; `sections_total`, `assets_total`, `asset_placements_total`, `sections_truncated`, `assets_truncated` and `limits` report the sample bounds. `--visual-layout-limit` / `render.visual.max_layout_samples` lowers the bound and reports the truncation explicitly; `missing`/`truncated` say what sampling could not provide
+3b. `output` states where the artifacts were written and whether persistent copies were created: `caller_owned: false` with `persistent_copies: true` under the state `visual/` tree, or, with `--visual-output-dir DIR`, `caller_owned: true` with `persistent_copies: false` and every path inside `DIR`. A caller-owned capture keeps trace/proof/fingerprint reading metadata in the state root and lets the caller retire the raster tree independently
 4. `degraded` with `degrade_reason` reports a downgraded artifact, such as `png_over_byte_budget` when the PNG exceeded `render.visual.max_bytes` and a JPEG replaced it
 5. `readiness`, present only with `--visual-ready`, reports the bounded paint wait: `satisfied`, `reason` (`satisfied`, `deadline_expired`, `operation_deadline`, `evaluation_error`), `deadline_ms`, `waited_ms` and `matches`. `complete` describes capture geometry only, so this is the field that says whether the frame shows what the page finally painted; on expiry `degraded` is also set with `readiness: <reason>`
 6. `error` reports a capture that could not happen at all, for example a non-HTML surface, a disabled policy, or a selector that matched nothing; the text read still succeeds
@@ -444,6 +449,7 @@ rules.
 needlex fetch https://example.com --out-dir ./page-source
 needlex fetch https://example.com --assets --asset-origin https://cdn.example.com
 needlex fetch https://example.com/archive.zip --max-bytes 134217728
+needlex fetch https://example.com/demo.mp4 --media-tracks
 needlex fetch https://example.com/a.zip https://example.com/b.zip https://example.com/c.zip
 ```
 
@@ -467,6 +473,13 @@ is removed. The request asks for identity content encoding and any encoding
 the server sends is preserved. `--config PATH` selects the JSON config that
 supplies the network policy and other acquisition settings; without it the
 default PAL config is used.
+
+`--media-tracks` adds an optional, bounded, metadata-only `media_tracks` summary
+to each saved artifact, tied to its receipt `sha256` (`artifact_sha256`). It
+reports `state` (`analyzed`, `unsupported`, `invalid`, `digest_mismatch`) and
+`audio` (`present`, `absent`, `unknown`), plus `video_tracks`/`audio_tracks`.
+A malformed or truncated MP4 is reported as `audio: unknown`, never as
+audio-free. Callers that omit the flag keep the existing receipt contract.
 
 ## Authenticated navigation sessions
 

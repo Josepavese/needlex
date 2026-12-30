@@ -28,6 +28,62 @@ type visualShot struct {
 	degradeReason string
 }
 
+// VisualOutput states where the artifacts were written and whether a
+// persistent state copy was created. A caller-owned output keeps the reading
+// metadata in state while the caller retires its own raster tree.
+type VisualOutput struct {
+	Directory        string `json:"directory"`
+	CallerOwned      bool   `json:"caller_owned"`
+	PersistentCopies bool   `json:"persistent_copies"`
+}
+
+// writeCaptureArtifacts materializes the raster, interaction map and tiles
+// inside one confinement store. A failure before the raster leaves no empty
+// directory behind; later sidecar failures degrade the manifest.
+func writeCaptureArtifacts(visual VisualRequest, capture *VisualCapture, shot visualShot) {
+	store, err := platform.OpenCaptureStore(visual.Dir, visual.Root)
+	if err != nil {
+		capture.Error = err.Error()
+		return
+	}
+	defer func() { _ = store.Close() }()
+	capture.Output = &VisualOutput{Directory: visual.Dir, CallerOwned: visual.CallerOwned, PersistentCopies: !visual.CallerOwned}
+	wroteArtifact := false
+	defer func() {
+		if !wroteArtifact {
+			store.RemoveEmptyDir()
+		}
+	}()
+	path, err := writeVisualCapture(store, visual.Mode, shot.format, shot.data)
+	if err != nil {
+		capture.Error = err.Error()
+		return
+	}
+	capture.Path = path
+	wroteArtifact = true
+	if interactive := capture.Interactive; interactive != nil {
+		if manifestPath, manifestErr := writeInteractiveManifest(store, interactive); manifestErr == nil {
+			interactive.Path = manifestPath
+		} else {
+			capture.Degraded = true
+			capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "interactive_manifest_failed: "+manifestErr.Error())
+		}
+	}
+	height := capture.Height
+	if visual.Tiles && height > visual.TileHeight {
+		bodyHeight := height
+		if capture.BodyHeight > 0 {
+			bodyHeight = capture.BodyHeight
+		}
+		tiles, tileErr := writeVisualTiles(store, shot.data, bodyHeight, visual.TileHeight, visual.MaxTiles)
+		if tileErr != nil {
+			capture.Degraded = true
+			capture.DegradeReason = firstNonEmptyRenderString(capture.DegradeReason, "tiles_failed: "+tileErr.Error())
+		}
+		capture.Tiles = tiles
+	}
+}
+
 // captureVisualPNG captures the PNG once. Everything after it (annotation,
 // byte-budget downgrade) works on those pixels instead of asking Chrome for a
 // second shot.
@@ -102,18 +158,18 @@ func visualCaptureName(mode VisualMode) string {
 	return "beyond_viewport"
 }
 
-func writeVisualCapture(dir string, mode VisualMode, format string, data []byte) (string, error) {
+func writeVisualCapture(store *platform.CaptureStore, mode VisualMode, format string, data []byte) (string, error) {
 	extension := ".png"
 	if format == "jpeg" {
 		extension = ".jpg"
 	}
-	return platform.WriteCaptureArtifact(dir, string(mode)+extension, data)
+	return store.Write(string(mode)+extension, data)
 }
 
 // writeVisualTiles slices a tall capture into readable frames. Each tile keeps
 // the full width so reading order stays intact, and bodyHeight excludes the
 // legend band appended by annotation.
-func writeVisualTiles(dir string, data []byte, bodyHeight, tileHeight, maxTiles int) ([]VisualTile, error) {
+func writeVisualTiles(store *platform.CaptureStore, data []byte, bodyHeight, tileHeight, maxTiles int) ([]VisualTile, error) {
 	imageData, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -135,7 +191,7 @@ func writeVisualTiles(dir string, data []byte, bodyHeight, tileHeight, maxTiles 
 		if err := png.Encode(&buffer, crop); err != nil {
 			return nil, err
 		}
-		path, err := platform.WriteCaptureArtifact(dir, fmt.Sprintf("tile-%03d.png", index+1), buffer.Bytes())
+		path, err := store.Write(fmt.Sprintf("tile-%03d.png", index+1), buffer.Bytes())
 		if err != nil {
 			return nil, err
 		}

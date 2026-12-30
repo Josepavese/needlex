@@ -25,6 +25,9 @@ type DownloadRequest struct {
 	Assets       bool
 	AssetOrigins []string
 	MaxBytes     int64
+	// MediaTracks opts into a bounded metadata-only media-track summary on
+	// each saved artifact, tied to its receipt digest.
+	MediaTracks bool
 	// Session carries caller-provided navigation credentials. Nil preserves the
 	// historical unauthenticated transport.
 	Session *platform.Session
@@ -34,14 +37,15 @@ type DownloadRequest struct {
 }
 
 type DownloadFile struct {
-	URL             string `json:"url"`
-	FinalURL        string `json:"final_url"`
-	Path            string `json:"path"`
-	ContentType     string `json:"content_type,omitempty"`
-	ContentEncoding string `json:"content_encoding,omitempty"`
-	Bytes           int64  `json:"bytes"`
-	Status          int    `json:"status"`
-	SHA256          string `json:"sha256"`
+	URL             string             `json:"url"`
+	FinalURL        string             `json:"final_url"`
+	Path            string             `json:"path"`
+	ContentType     string             `json:"content_type,omitempty"`
+	ContentEncoding string             `json:"content_encoding,omitempty"`
+	Bytes           int64              `json:"bytes"`
+	Status          int                `json:"status"`
+	SHA256          string             `json:"sha256"`
+	MediaTracks     *MediaTrackSummary `json:"media_tracks,omitempty"`
 }
 
 type DownloadResult struct {
@@ -129,7 +133,7 @@ func Download(ctx context.Context, request DownloadRequest, createDirectory func
 	}
 	retain := false
 	defer func() { err = errors.Join(err, directory.Close(retain)) }()
-	result, err = downloadFiles(ctx, request.Assets, target, origins, directory, remaining, request.Session, request.Egress)
+	result, err = downloadFiles(ctx, request.Assets, request.MediaTracks, target, origins, directory, remaining, request.Session, request.Egress)
 	if err == nil {
 		err = ctx.Err()
 	}
@@ -137,7 +141,7 @@ func Download(ctx context.Context, request DownloadRequest, createDirectory func
 	return result, err
 }
 
-func downloadFiles(ctx context.Context, withAssets bool, target *url.URL, origins map[string]bool, directory platform.DownloadDirectory, remaining int64, session *platform.Session, egress *platform.Egress) (DownloadResult, error) {
+func downloadFiles(ctx context.Context, withAssets, withMediaTracks bool, target *url.URL, origins map[string]bool, directory platform.DownloadDirectory, remaining int64, session *platform.Session, egress *platform.Egress) (DownloadResult, error) {
 	var result DownloadResult
 	var err error
 
@@ -147,7 +151,7 @@ func downloadFiles(ctx context.Context, withAssets bool, target *url.URL, origin
 	if err != nil {
 		return result, err
 	}
-	result.Primary, err = saveDownload(ctx, client, directory, target, "", remaining)
+	result.Primary, err = saveDownload(ctx, client, directory, target, "", remaining, withMediaTracks)
 	if err != nil || !withAssets {
 		return result, err
 	}
@@ -176,7 +180,7 @@ func downloadFiles(ctx context.Context, withAssets bool, target *url.URL, origin
 	}
 	for i, asset := range assets {
 		name := fmt.Sprintf("asset-%02d.%s", i+1, asset.kind)
-		file, err := saveDownload(ctx, client, directory, asset.url, name, remaining)
+		file, err := saveDownload(ctx, client, directory, asset.url, name, remaining, withMediaTracks)
 		if err != nil {
 			return result, fmt.Errorf("download asset %d: %w", i+1, err)
 		}
@@ -206,7 +210,7 @@ func newDownloadClient(session *platform.Session, origins map[string]bool, egres
 	return session.HTTPClient(client, egress)
 }
 
-func saveDownload(ctx context.Context, client *http.Client, directory platform.DownloadDirectory, target *url.URL, name string, limit int64) (DownloadFile, error) {
+func saveDownload(ctx context.Context, client *http.Client, directory platform.DownloadDirectory, target *url.URL, name string, limit int64, withMediaTracks bool) (DownloadFile, error) {
 	headers := make(http.Header)
 	headers.Set("User-Agent", defaultUserAgent)
 	// Setting this explicitly disables net/http's automatic gzip decoding.
@@ -240,11 +244,15 @@ func saveDownload(ctx context.Context, client *http.Client, directory platform.D
 	if sanitized, sanitizeErr := platform.SanitizeURL(finalURL); sanitizeErr == nil {
 		finalURL = sanitized
 	}
-	return DownloadFile{
+	file := DownloadFile{
 		URL: target.String(), FinalURL: finalURL, Path: path,
 		ContentType: contentType, ContentEncoding: strings.Join(response.Header.Values("Content-Encoding"), ", "),
 		Bytes: size, Status: response.StatusCode, SHA256: digest,
-	}, nil
+	}
+	if withMediaTracks {
+		file.MediaTracks = InspectMediaTracks(file.Path, file.SHA256)
+	}
+	return file, nil
 }
 
 func downloadURL(address string) (*url.URL, error) {

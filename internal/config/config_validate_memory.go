@@ -111,6 +111,9 @@ func validateRenderVisual(visual RenderVisualConfig) []error {
 	if visual.MaxElements <= 0 {
 		errs = append(errs, fmt.Errorf("render.visual.max_elements must be > 0"))
 	}
+	if visual.MaxLayoutSamples <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.max_layout_samples must be > 0"))
+	}
 	return errs
 }
 

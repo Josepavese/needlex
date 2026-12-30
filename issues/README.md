@@ -9,7 +9,7 @@ Rules:
 4. Do not place generated benchmark JSON artifacts here.
 5. Do not use provider-specific or site-specific recipes as product architecture.
 
-Maintenance review: 2026-12-14, against v0.1.67. This index is the status
+Maintenance review: 2026-12-30, against v0.1.72. This index is the status
 surface; the individual files retain their original plans and evidence.
 Closed files are kept for provenance and must not be deleted merely because
 they are old. The GitHub issue queue is a separate surface: #5 (visual
@@ -36,6 +36,9 @@ remain parked by their own stated gates.
 10. [Brevo web_query selected unrelated MiniMax docs](2026-05-25-brevo-web-query-selected-minimax.md) — closed in v0.1.53; the unrelated-family regression is fixed, with seedless source precision retained as an experimental residual.
 11. [Analytics retention for long-lived state roots](2026-12-15-analytics-retention.md) — closed in v0.1.69 with `needlex analytics prune`.
 12. [PDF document reads](2026-11-16-pdf-document-read.md) — closed in v0.1.54; page-aware PDF text for `read`/`web_read`, raw SHA-256, versioned `document.read.v1` coverage/limits contract, distinct document failures, and static proof propagation. OCR remains out of scope.
+13. [Rendered asset and section inventory](2026-12-30-rendered-asset-and-section-inventory.md) — closed in v0.1.72; bounded selected-asset groups and rendered section bounds in `visual_layout`, with explicit sample limits and clipping visibility.
+14. [Media track summary](2026-12-30-media-track-summary.md) — closed in v0.1.72; opt-in metadata-only MP4 audio/video track summary tied to the download receipt digest.
+15. [Caller-owned visual output](2026-12-30-caller-owned-visual-output.md) — closed in v0.1.72; confined caller-owned raster directory with explicit `output` ownership and no persistent copy.
 
 The two v0.1.52 closures retain their benchmark claim as release-level residual
 evidence: the implementation is closed, but a future deterministic benchmark

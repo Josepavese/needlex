@@ -169,6 +169,9 @@ func TestVisualOptionRejectsAmbiguousCaptureScope(t *testing.T) {
 		{"half viewport", []string{"--visual", "viewport", "--viewport-width", "390"}, "must be set together"},
 		{"viewport out of bounds", []string{"--visual", "viewport", "--viewport-width", "5000", "--viewport-height", "900"}, "between 1 and 4096"},
 		{"layout without capture", []string{"--visual-layout"}, "visual_layout requires visual="},
+		{"layout limit without layout", []string{"--visual", "viewport", "--visual-layout-limit", "2"}, "visual_layout_limit requires visual_layout=true"},
+		{"layout limit out of range", []string{"--visual", "viewport", "--visual-layout", "--visual-layout-limit", "500"}, "between 1 and"},
+		{"output dir without capture", []string{"--visual-output-dir", "out"}, "visual_output_dir requires visual="},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -187,6 +190,56 @@ func TestVisualOptionRejectsAmbiguousCaptureScope(t *testing.T) {
 			}
 			if !strings.Contains(runtimeLogText(t, errOut.String()), testCase.want) {
 				t.Fatalf("diagnostic log for %q is missing %q", errOut.String(), testCase.want)
+			}
+		})
+	}
+}
+
+func TestVisualOutputDirAndLayoutLimitCrossBothTransports(t *testing.T) {
+	outDir := t.TempDir()
+	cases := []struct {
+		name string
+		cli  []string
+		mcp  map[string]any
+	}{
+		{
+			name: "cli",
+			cli:  []string{"--visual", "viewport", "--visual-layout", "--visual-layout-limit", "3", "--visual-output-dir", outDir},
+			mcp:  map[string]any{"visual": "viewport", "visual_layout": true, "visual_layout_limit": 3, "visual_output_dir": outDir},
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			root := t.TempDir()
+			var seen coreservice.ReadRequest
+			runner := Runner{
+				storeRoot:  root,
+				loadConfig: func(string) (config.Config, error) { return config.Defaults(), nil },
+				read: func(_ context.Context, _ config.Config, req coreservice.ReadRequest) (coreservice.ReadResponse, error) {
+					seen = req
+					return fakeResponse(), nil
+				},
+			}
+			var out, errOut bytes.Buffer
+			if code := runner.runRead(append([]string{"https://example.com", "--json"}, testCase.cli...), &out, &errOut); code != 0 {
+				t.Fatalf("CLI read failed: %s", errOut.String())
+			}
+			if seen.Visual.LayoutSamples != 3 || !seen.Visual.CallerOwned || seen.Visual.Root == "" || seen.Visual.Root == filepath.Join(root, "visual") {
+				t.Fatalf("CLI visual output = %+v, want caller-owned root with layout limit", seen.Visual)
+			}
+			if !strings.HasPrefix(seen.Visual.Dir, seen.Visual.Root+string(filepath.Separator)) {
+				t.Fatalf("CLI capture dir %q is outside caller root %q", seen.Visual.Dir, seen.Visual.Root)
+			}
+			seen = coreservice.ReadRequest{}
+			params := map[string]any{"url": "https://example.com"}
+			for key, value := range testCase.mcp {
+				params[key] = value
+			}
+			if _, err := runner.callMCPTool(mcpToolCall{Name: "web_read", Arguments: params}); err != nil {
+				t.Fatalf("MCP read failed: %v", err)
+			}
+			if seen.Visual.LayoutSamples != 3 || !seen.Visual.CallerOwned || seen.Visual.Root == "" {
+				t.Fatalf("MCP visual output = %+v, want caller-owned root with layout limit", seen.Visual)
 			}
 		})
 	}
