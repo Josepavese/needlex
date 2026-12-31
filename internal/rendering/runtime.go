@@ -101,6 +101,7 @@ func (r Request) resolveVisual(policy config.RenderVisualConfig) Request {
 	visual.MaxTiles = firstPositiveInt(visual.MaxTiles, policy.MaxTiles)
 	visual.MaxElements = firstPositiveInt(visual.MaxElements, policy.MaxElements)
 	visual.LayoutSamples = firstPositiveInt(visual.LayoutSamples, policy.MaxLayoutSamples, 24)
+	visual.LayoutHeadings = firstPositiveInt(visual.LayoutHeadings, policy.MaxLayoutHeadings, layoutHeadingLimit)
 	visual.ReadyTimeout = firstPositiveDuration(visual.ReadyTimeout, time.Duration(policy.ReadyTimeoutMS)*time.Millisecond)
 	if strings.TrimSpace(visual.Annotate) == "" {
 		visual.Annotate = VisualAnnotateOff

@@ -70,6 +70,9 @@ type VisualRequest struct {
 	// LayoutSamples bounds the section and selected-asset lists of the layout
 	// projection; zero resolves from the configured visual policy.
 	LayoutSamples int
+	// LayoutHeadings bounds the heading list independently; zero resolves from
+	// the configured visual policy (12 by default).
+	LayoutHeadings int
 	// Root optionally confines artifact writes beneath a caller-owned root.
 	// CallerOwned makes the output contract explicit in the manifest.
 	Root        string
@@ -176,7 +179,7 @@ func (r chromiumRenderer) captureVisual(ctx context.Context, cdp *cdpClient, ses
 	// The layout projection describes the same frame the raster is about to
 	// take, so it is sampled before the capture.
 	if visual.Layout {
-		if layout, layoutErr := collectVisualLayout(ctx, cdp, sessionID, visual.LayoutSamples); layoutErr == nil {
+		if layout, layoutErr := collectVisualLayout(ctx, cdp, sessionID, visual.LayoutSamples, visual.LayoutHeadings); layoutErr == nil {
 			capture.Layout = layout
 		} else {
 			capture.Degraded = true

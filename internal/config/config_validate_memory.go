@@ -114,6 +114,15 @@ func validateRenderVisual(visual RenderVisualConfig) []error {
 	if visual.MaxLayoutSamples <= 0 {
 		errs = append(errs, fmt.Errorf("render.visual.max_layout_samples must be > 0"))
 	}
+	if visual.MaxLayoutSamples > MaxVisualLayoutSamples {
+		errs = append(errs, fmt.Errorf("render.visual.max_layout_samples must be <= %d", MaxVisualLayoutSamples))
+	}
+	if visual.MaxLayoutHeadings <= 0 {
+		errs = append(errs, fmt.Errorf("render.visual.max_layout_headings must be > 0"))
+	}
+	if visual.MaxLayoutHeadings > MaxVisualLayoutHeadings {
+		errs = append(errs, fmt.Errorf("render.visual.max_layout_headings must be <= %d", MaxVisualLayoutHeadings))
+	}
 	return errs
 }
 

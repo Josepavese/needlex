@@ -323,7 +323,7 @@ func TestApplyEnvOverridesMemoryValues(t *testing.T) {
 func TestRenderVisualDefaultsAndValidation(t *testing.T) {
 	cfg := Defaults()
 	visual := cfg.Render.Visual
-	if !visual.Enabled || visual.MaxPixels != 24_000_000 || visual.MaxHeight != 20_000 || visual.MaxBytes != 12_582_912 || visual.TileHeight != 1600 || visual.MaxTiles != 24 {
+	if !visual.Enabled || visual.MaxPixels != 24_000_000 || visual.MaxHeight != 20_000 || visual.MaxBytes != 12_582_912 || visual.TileHeight != 1600 || visual.MaxTiles != 24 || visual.MaxLayoutHeadings != 12 {
 		t.Fatalf("unexpected visual defaults: %+v", visual)
 	}
 	if err := cfg.Validate(); err != nil {
@@ -340,6 +340,10 @@ func TestRenderVisualDefaultsAndValidation(t *testing.T) {
 		{"tile height", func(v *RenderVisualConfig) { v.TileHeight = 0 }, "render.visual.tile_height"},
 		{"max tiles", func(v *RenderVisualConfig) { v.MaxTiles = 0 }, "render.visual.max_tiles"},
 		{"max elements", func(v *RenderVisualConfig) { v.MaxElements = 0 }, "render.visual.max_elements"},
+		{"max layout samples", func(v *RenderVisualConfig) { v.MaxLayoutSamples = 0 }, "render.visual.max_layout_samples"},
+		{"max layout samples cap", func(v *RenderVisualConfig) { v.MaxLayoutSamples = MaxVisualLayoutSamples + 1 }, "render.visual.max_layout_samples"},
+		{"max layout headings", func(v *RenderVisualConfig) { v.MaxLayoutHeadings = 0 }, "render.visual.max_layout_headings"},
+		{"max layout headings cap", func(v *RenderVisualConfig) { v.MaxLayoutHeadings = MaxVisualLayoutHeadings + 1 }, "render.visual.max_layout_headings"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

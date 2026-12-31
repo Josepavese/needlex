@@ -28,6 +28,7 @@ type visualFlags struct {
 	viewportHeight int
 	layout         bool
 	layoutSamples  int
+	layoutHeadings int
 	outputDir      string
 }
 
@@ -48,12 +49,13 @@ func registerVisualFlags(fs *flag.FlagSet) *visualFlags {
 	fs.IntVar(&flags.viewportHeight, "viewport-height", 0, "pin the render's CSS viewport height in pixels (1-4096, requires --visual and --viewport-width)")
 	fs.BoolVar(&flags.layout, "visual-layout", false, "add the bounded layout projection to the receipt: visible heading geometry and computed font, header/nav box, media state (requires --visual)")
 	fs.IntVar(&flags.layoutSamples, "visual-layout-limit", 0, "bound each layout projection list (sections, distinct selected assets and placements per asset); defaults to render.visual.max_layout_samples")
+	fs.IntVar(&flags.layoutHeadings, "visual-layout-headings", 0, "bound the layout projection heading list (1-500); defaults to render.visual.max_layout_headings (12). Raise it to cover headings below the first 12")
 	fs.StringVar(&flags.outputDir, "visual-output-dir", "", "caller-owned directory for visual artifacts instead of the persistent state tree; report output.caller_owned and output.persistent_copies")
 	return flags
 }
 
 func (f *visualFlags) options(renderMode string) visualOptions {
-	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout, ViewportWidth: f.viewportWidth, ViewportHeight: f.viewportHeight, Layout: f.layout, LayoutSamples: f.layoutSamples, OutputDir: f.outputDir}
+	return visualOptions{Mode: f.mode, Region: f.region, Selector: f.selector, Annotate: f.annotate, Render: renderMode, Tiles: &f.tiles, Ready: f.ready, ReadyTimeoutMS: f.readyTimeout, ViewportWidth: f.viewportWidth, ViewportHeight: f.viewportHeight, Layout: f.layout, LayoutSamples: f.layoutSamples, LayoutHeadings: f.layoutHeadings, OutputDir: f.outputDir}
 }
 
 // visualOptions is the raw caller input shared by the CLI and MCP surfaces.
@@ -70,10 +72,14 @@ type visualOptions struct {
 	ViewportHeight int
 	Layout         bool
 	LayoutSamples  int
+	LayoutHeadings int
 	OutputDir      string
 }
 
-const visualLayoutSamplesMax = 200
+const (
+	visualLayoutSamplesMax  = 200
+	visualLayoutHeadingsMax = config.MaxVisualLayoutHeadings
+)
 
 // visualRequest validates caller input and fixes the artifact destination. One
 // owner for this decision keeps `read` and `web_read` on the same contract.
@@ -132,6 +138,14 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 			return rendering.VisualRequest{}, fmt.Errorf("visual_layout_limit must be between 1 and %d", visualLayoutSamplesMax)
 		}
 	}
+	if options.LayoutHeadings != 0 {
+		if !options.Layout {
+			return rendering.VisualRequest{}, fmt.Errorf("visual_layout_headings requires visual_layout=true")
+		}
+		if options.LayoutHeadings < 1 || options.LayoutHeadings > visualLayoutHeadingsMax {
+			return rendering.VisualRequest{}, fmt.Errorf("visual_layout_headings must be between 1 and %d", visualLayoutHeadingsMax)
+		}
+	}
 	if strings.TrimSpace(options.OutputDir) != "" && mode == rendering.VisualOff {
 		return rendering.VisualRequest{}, fmt.Errorf("visual_output_dir requires visual=viewport, full, or region")
 	}
@@ -154,6 +168,7 @@ func visualRequest(options visualOptions, cfg config.Config, stateRoot, targetUR
 		ViewportHeight: viewportHeight,
 		Layout:         options.Layout,
 		LayoutSamples:  options.LayoutSamples,
+		LayoutHeadings: options.LayoutHeadings,
 	}
 	if options.ReadyTimeoutMS > 0 {
 		request.ReadyTimeout = time.Duration(options.ReadyTimeoutMS) * time.Millisecond
@@ -253,6 +268,9 @@ func visualRequestFromMCP(args map[string]any, cfg config.Config, stateRoot, tar
 	}
 	if limit, ok := intArg(args, "visual_layout_limit"); ok {
 		options.LayoutSamples = limit
+	}
+	if headings, ok := intArg(args, "visual_layout_headings"); ok {
+		options.LayoutHeadings = headings
 	}
 	options.OutputDir = stringArg(args, "visual_output_dir")
 	return visualRequest(options, cfg, stateRoot, targetURL)

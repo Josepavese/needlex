@@ -379,6 +379,90 @@ func TestExecRendererVisualLayoutReportsExplicitSampleLimit(t *testing.T) {
 	}
 }
 
+// visualLayoutHeadingPage mirrors the reported live page: 24 visible labelled
+// headings spread down the document inside generic wrappers, with no
+// sections, so the heading list is the only geometry covering the lower half.
+func visualLayoutHeadingPage(t *testing.T) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html><html><head><style>
+body{margin:0;font-family:sans-serif}
+.block{height:80px;padding:8px;border-bottom:1px solid #ddd}
+h2{font-size:20px;line-height:1.2;margin:0}
+</style></head><body><h1>Long document</h1>`))
+		for index := 1; index <= 23; index++ {
+			fmt.Fprintf(w, `<div class="block"><h2>Heading %02d</h2></div>`, index)
+		}
+		_, _ = w.Write([]byte(`</body></html>`))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestExecRendererVisualLayoutHeadingLimitCoversLowerDocument(t *testing.T) {
+	browserPath := runnableBrowserOrSkip(t)
+	server := visualLayoutHeadingPage(t)
+	renderer := testRenderer(browserPath, 60*time.Second)
+	for _, width := range []int{390, 1440} {
+		t.Run(fmt.Sprintf("width %d", width), func(t *testing.T) {
+			render := func(headings int) *VisualLayout {
+				page, err := renderer.Render(context.Background(), Request{
+					URL:     server.URL,
+					Timeout: 60 * time.Second,
+					Visual: VisualRequest{
+						Mode:           VisualViewport,
+						Dir:            t.TempDir(),
+						Annotate:       VisualAnnotateOff,
+						ViewportWidth:  width,
+						ViewportHeight: 844,
+						Layout:         true,
+						LayoutHeadings: headings,
+					},
+				})
+				if err != nil {
+					t.Fatalf("render width %d: %v", width, err)
+				}
+				if page.Visual == nil || page.Visual.Layout == nil {
+					t.Fatalf("visual manifest = %+v, want a layout projection", page.Visual)
+				}
+				return page.Visual.Layout
+			}
+			defaultLayout := render(0)
+			if defaultLayout.HeadingsTotal != 24 || len(defaultLayout.Headings) != 12 || !defaultLayout.HeadingsTruncated {
+				t.Fatalf("default headings = %d/%d truncated=%t, want the bounded 12-heading default over 25 visible headings", len(defaultLayout.Headings), defaultLayout.HeadingsTotal, defaultLayout.HeadingsTruncated)
+			}
+			if defaultLayout.Limits == nil || defaultLayout.Limits.Headings != 12 {
+				t.Fatalf("default limits = %+v, want headings limit 12", defaultLayout.Limits)
+			}
+			if defaultLayout.SectionsTotal != 0 {
+				t.Fatalf("sections_total = %d, want 0 for the generic-wrapper fixture", defaultLayout.SectionsTotal)
+			}
+			full := render(24)
+			if full.HeadingsTotal != 24 || len(full.Headings) != 24 || full.HeadingsTruncated {
+				t.Fatalf("opt-in headings = %d/%d truncated=%t, want all 25 headings", len(full.Headings), full.HeadingsTotal, full.HeadingsTruncated)
+			}
+			if full.Limits == nil || full.Limits.Headings != 24 {
+				t.Fatalf("opt-in limits = %+v, want headings limit 24", full.Limits)
+			}
+			last := full.Headings[len(full.Headings)-1]
+			if last.Text != "Heading 23" || last.Rect == nil || last.Rect.Y <= full.Headings[11].Rect.Y {
+				t.Fatalf("last heading = %+v, want lower-page geometry below the default window", last)
+			}
+			if full.PrimaryHeading == nil || full.PrimaryHeading.Text != "Long document" {
+				t.Fatalf("primary heading = %+v, want the retained document primary heading", full.PrimaryHeading)
+			}
+			partial := render(20)
+			if partial.HeadingsTotal != 24 || len(partial.Headings) != 20 || !partial.HeadingsTruncated {
+				t.Fatalf("partial headings = %d/%d truncated=%t, want truthful truncation at 20", len(partial.Headings), partial.HeadingsTotal, partial.HeadingsTruncated)
+			}
+			if got := partial.Headings[len(partial.Headings)-1].Text; got != "Heading 19" {
+				t.Fatalf("last partial heading = %q, want Heading 19", got)
+			}
+		})
+	}
+}
+
 func assetNames(assets []VisualAsset) []string {
 	names := make([]string, 0, len(assets))
 	for _, asset := range assets {

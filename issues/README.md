@@ -9,7 +9,7 @@ Rules:
 4. Do not place generated benchmark JSON artifacts here.
 5. Do not use provider-specific or site-specific recipes as product architecture.
 
-Maintenance review: 2026-12-30, against v0.1.72. This index is the status
+Maintenance review: 2026-12-31, against v0.1.73. This index is the status
 surface; the individual files retain their original plans and evidence.
 Closed files are kept for provenance and must not be deleted merely because
 they are old. The GitHub issue queue is a separate surface: #5 (visual
@@ -39,6 +39,7 @@ remain parked by their own stated gates.
 13. [Rendered asset and section inventory](2026-12-30-rendered-asset-and-section-inventory.md) — closed in v0.1.72; bounded selected-asset groups and rendered section bounds in `visual_layout`, with explicit sample limits and clipping visibility.
 14. [Media track summary](2026-12-30-media-track-summary.md) — closed in v0.1.72; opt-in metadata-only MP4 audio/video track summary tied to the download receipt digest.
 15. [Caller-owned visual output](2026-12-30-caller-owned-visual-output.md) — closed in v0.1.72; confined caller-owned raster directory with explicit `output` ownership and no persistent copy.
+16. [Heading geometry beyond the default 12](2026-12-31-heading-geometry-limit.md) — closed in v0.1.73; independent bounded heading limit with lower-page coverage and truthful truncation metadata.
 
 The two v0.1.52 closures retain their benchmark claim as release-level residual
 evidence: the implementation is closed, but a future deterministic benchmark

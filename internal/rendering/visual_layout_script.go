@@ -8,7 +8,7 @@ import "fmt"
 // first visible h1, else the first visible heading; a duplicated responsive
 // section that is display:none contributes nothing, so the list is what the
 // frame shows rather than what the source contains.
-func layoutSampleExpression(samples int) string {
+func layoutSampleExpression(samples, headingSamples int) string {
 	return fmt.Sprintf(`(() => {
 	const headingLimit = %d;
 	const textLimit = %d;
@@ -230,5 +230,5 @@ func layoutSampleExpression(samples int) string {
 		missing: missing.length ? missing : undefined,
 		truncated: cut || undefined
 	});
-})()`, layoutHeadingLimit, layoutTextLimit, samples, layoutURLLimit)
+})()`, headingSamples, layoutTextLimit, samples, layoutURLLimit)
 }

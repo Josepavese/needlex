@@ -128,13 +128,16 @@ type VisualLayoutLimits struct {
 // collectVisualLayout samples the rendered frame with one awaited evaluation.
 // Everything is read from the DOM and computed style: the sampler never
 // navigates, never fetches, and never mutates the page beyond nothing at all.
-func collectVisualLayout(ctx context.Context, cdp *cdpClient, sessionID string, samples int) (*VisualLayout, error) {
+func collectVisualLayout(ctx context.Context, cdp *cdpClient, sessionID string, samples, headingSamples int) (*VisualLayout, error) {
 	if samples <= 0 {
 		samples = defaultLayoutSamples
 	}
+	if headingSamples <= 0 {
+		headingSamples = layoutHeadingLimit
+	}
 	sampleCtx, cancel := context.WithTimeout(ctx, layoutSampleBudget)
 	defer cancel()
-	value, err := evaluateJSONText(sampleCtx, cdp, sessionID, layoutSampleExpression(samples))
+	value, err := evaluateJSONText(sampleCtx, cdp, sessionID, layoutSampleExpression(samples, headingSamples))
 	if err != nil {
 		return nil, fmt.Errorf("sample visual layout: %w", err)
 	}
@@ -173,7 +176,7 @@ func collectVisualLayout(ctx context.Context, cdp *cdpClient, sessionID string, 
 		AssetPlacementsTotal: raw.AssetPlacementsTotal,
 		AssetsTruncated:      raw.AssetsTruncated,
 		Limits: &VisualLayoutLimits{
-			Headings: layoutHeadingLimit, Text: layoutTextLimit,
+			Headings: headingSamples, Text: layoutTextLimit,
 			Sections: samples, Assets: samples, AssetPlacements: samples,
 		},
 		Missing:   raw.Missing,

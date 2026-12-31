@@ -152,7 +152,18 @@ type RenderVisualConfig struct {
 	// MaxLayoutSamples bounds each layout projection list (sections, distinct
 	// assets and placements per asset) so a dense page stays a compact receipt.
 	MaxLayoutSamples int `json:"max_layout_samples,omitempty"`
+	// MaxLayoutHeadings bounds the heading list independently; the default
+	// keeps the historical 12-heading projection while an explicit higher
+	// bound can cover the whole document.
+	MaxLayoutHeadings int `json:"max_layout_headings,omitempty"`
 	// ReadyTimeoutMS bounds the opt-in paint-readiness wait requested with a
 	// visual_ready condition. The remaining render deadline always caps it.
 	ReadyTimeoutMS int64 `json:"ready_timeout_ms,omitempty"`
 }
+
+// Hard ceilings for caller-configured layout projection lists. They keep the
+// projection bounded even when a caller asks for full-document coverage.
+const (
+	MaxVisualLayoutSamples  = 200
+	MaxVisualLayoutHeadings = 500
+)

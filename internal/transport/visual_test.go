@@ -28,6 +28,7 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 		viewportWidth  int
 		viewportHeight int
 		layout         bool
+		layoutHeadings int
 	}{
 		{
 			name:  "full page",
@@ -85,6 +86,15 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			tiles:  false,
 			layout: true,
 		},
+		{
+			name:           "layout heading limit",
+			cli:            []string{"--visual", "viewport", "--visual-layout", "--visual-layout-headings", "24"},
+			mcp:            map[string]any{"visual": "viewport", "visual_layout": true, "visual_layout_headings": 24},
+			mode:           rendering.VisualViewport,
+			tiles:          false,
+			layout:         true,
+			layoutHeadings: 24,
+		},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -121,6 +131,9 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			if seen.Visual.Layout != testCase.layout {
 				t.Fatalf("CLI visual layout = %t, want %t", seen.Visual.Layout, testCase.layout)
 			}
+			if seen.Visual.LayoutHeadings != testCase.layoutHeadings {
+				t.Fatalf("CLI visual layout headings = %d, want %d", seen.Visual.LayoutHeadings, testCase.layoutHeadings)
+			}
 			if !strings.HasPrefix(seen.Visual.Dir, filepath.Join(root, "visual")) {
 				t.Fatalf("CLI visual dir = %q, want a directory under the state root", seen.Visual.Dir)
 			}
@@ -144,6 +157,9 @@ func TestVisualOptionCrossesBothPublicTransports(t *testing.T) {
 			}
 			if seen.Visual.Layout != testCase.layout {
 				t.Fatalf("MCP visual layout = %t, want %t", seen.Visual.Layout, testCase.layout)
+			}
+			if seen.Visual.LayoutHeadings != testCase.layoutHeadings {
+				t.Fatalf("MCP visual layout headings = %d, want %d", seen.Visual.LayoutHeadings, testCase.layoutHeadings)
 			}
 		})
 	}
@@ -171,6 +187,8 @@ func TestVisualOptionRejectsAmbiguousCaptureScope(t *testing.T) {
 		{"layout without capture", []string{"--visual-layout"}, "visual_layout requires visual="},
 		{"layout limit without layout", []string{"--visual", "viewport", "--visual-layout-limit", "2"}, "visual_layout_limit requires visual_layout=true"},
 		{"layout limit out of range", []string{"--visual", "viewport", "--visual-layout", "--visual-layout-limit", "500"}, "between 1 and"},
+		{"layout headings without layout", []string{"--visual", "viewport", "--visual-layout-headings", "24"}, "visual_layout_headings requires visual_layout=true"},
+		{"layout headings out of range", []string{"--visual", "viewport", "--visual-layout", "--visual-layout-headings", "600"}, "between 1 and"},
 		{"output dir without capture", []string{"--visual-output-dir", "out"}, "visual_output_dir requires visual="},
 	}
 	for _, testCase := range cases {
