@@ -30,6 +30,37 @@ func layoutSampleExpression(samples, headingSamples int) string {
 		const hit = document.elementFromPoint(cx, cy);
 		return !(hit && (hit === el || el.contains(hit)));
 	};
+	const clipBoundsOf = (el, r) => {
+		try {
+			let left = 0, top = 0, right = window.innerWidth, bottom = window.innerHeight;
+			for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+				const cs = getComputedStyle(p);
+				if (!cs) return {clipping: 'unknown'};
+				const clipsX = /(auto|scroll|hidden|clip)/.test(cs.overflowX);
+				const clipsY = /(auto|scroll|hidden|clip)/.test(cs.overflowY);
+				if (!clipsX && !clipsY) continue;
+				const pr = p.getBoundingClientRect();
+				if (!pr || !isFinite(pr.left) || !isFinite(pr.top) || !isFinite(pr.right) || !isFinite(pr.bottom)) return {clipping: 'unknown'};
+				if (clipsX) { left = Math.max(left, pr.left); right = Math.min(right, pr.right); }
+				if (clipsY) { top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); }
+			}
+			if (!isFinite(r.left) || !isFinite(r.top) || !isFinite(r.right) || !isFinite(r.bottom)) return {clipping: 'unknown'};
+			const x1 = Math.max(r.left, left), y1 = Math.max(r.top, top);
+			const x2 = Math.min(r.right, right), y2 = Math.min(r.bottom, bottom);
+			const clipped = r.left < left || r.right > right || r.top < top || r.bottom > bottom;
+			return {
+				clipping: clipped ? 'clipped' : 'unclipped',
+				visible_bounds: rectOf({left: x1, top: y1, width: Math.max(0, x2 - x1), height: Math.max(0, y2 - y1)})
+			};
+		} catch (_) {
+			return {clipping: 'unknown'};
+		}
+	};
+	const clipOf = (el, r) => {
+		const bounds = clipBoundsOf(el, r);
+		if (bounds.clipping === 'unknown' || !bounds.visible_bounds) return {visible: false, clipped: false};
+		return {visible: bounds.visible_bounds.width > 0 && bounds.visible_bounds.height > 0, clipped: bounds.clipping === 'clipped'};
+	};
 	const textOf = el => {
 		const full = (el.textContent || '').replace(/\s+/g, ' ').trim();
 		return {text: full.slice(0, textLimit), cut: full.length > textLimit};
@@ -70,18 +101,40 @@ func layoutSampleExpression(samples, headingSamples int) string {
 		break;
 	}
 	let media = null;
+	const mediaItems = [];
+	let mediaTotal = 0, mediaCut = false;
 	const mediaEls = Array.from(document.querySelectorAll('video, audio'));
-	for (const el of mediaEls) {
+	const mediaOf = el => {
 		const r = visible(el);
-		if (!r) continue;
+		if (!r) return null;
 		const states = ['nothing', 'metadata', 'current', 'future', 'enough'];
 		const playback = el.ended ? 'ended' : (el.paused ? 'paused' : 'playing');
-		media = {
+		const cs = getComputedStyle(el);
+		const clip = clipBoundsOf(el, r);
+		const isVideo = el.tagName === 'VIDEO';
+		const item = {
 			state: 'visible', tag: el.tagName.toLowerCase(), rect: rectOf(r),
 			ready_state: states[el.readyState] || String(el.readyState),
-			playback: playback, muted: el.muted, occluded: occludedOf(el, r)
+			playback: playback, muted: el.muted, occluded: occludedOf(el, r),
+			clipping: clip.clipping,
+			visible_bounds: clip.visible_bounds
 		};
-		break;
+		if (isVideo) {
+			item.object_fit = cs.objectFit || undefined;
+			item.object_position = cs.objectPosition || undefined;
+			if (el.videoWidth > 0 && el.videoHeight > 0) {
+				item.intrinsic = {width: el.videoWidth, height: el.videoHeight};
+			}
+		}
+		return item;
+	};
+	for (const el of mediaEls) {
+		const item = mediaOf(el);
+		if (!item) continue;
+		mediaTotal++;
+		if (!media) media = item;
+		if (mediaItems.length < sampleLimit) mediaItems.push(item);
+		else mediaCut = true;
 	}
 	if (!media) media = {state: mediaEls.length > 0 ? 'hidden' : 'absent'};
 	const labelOf = el => {
@@ -137,22 +190,6 @@ func layoutSampleExpression(samples, headingSamples int) string {
 			if (info) return info;
 		}
 		return null;
-	};
-	const clipOf = (el, r) => {
-		let left = 0, top = 0, right = window.innerWidth, bottom = window.innerHeight;
-		for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
-			const cs = getComputedStyle(p);
-			const clipsX = /(auto|scroll|hidden|clip)/.test(cs.overflowX);
-			const clipsY = /(auto|scroll|hidden|clip)/.test(cs.overflowY);
-			if (!clipsX && !clipsY) continue;
-			const pr = p.getBoundingClientRect();
-			if (clipsX) { left = Math.max(left, pr.left); right = Math.min(right, pr.right); }
-			if (clipsY) { top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); }
-		}
-		const w = Math.max(0, Math.min(r.right, right) - Math.max(r.left, left));
-		const h = Math.max(0, Math.min(r.bottom, bottom) - Math.max(r.top, top));
-		const clipped = r.left < left || r.right > right || r.top < top || r.bottom > bottom;
-		return {visible: w > 0 && h > 0, clipped: clipped};
 	};
 	const loadedOf = el => {
 		if (el.tagName === 'IMG') {
@@ -223,6 +260,8 @@ func layoutSampleExpression(samples, headingSamples int) string {
 	return JSON.stringify({
 		primary_heading: primary, headings: visibleHeadings, headings_total: total,
 		headings_truncated: cut || undefined, header_nav: header, media: media,
+		media_items: mediaItems.length ? mediaItems : undefined,
+		media_total: mediaTotal, media_truncated: mediaCut || undefined,
 		sections: visibleSections, sections_total: sectionTotal,
 		sections_truncated: sectionsCut || undefined,
 		assets: assets, assets_total: seenURLs.size,

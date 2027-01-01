@@ -33,6 +33,9 @@ type VisualLayout struct {
 	HeadingsTruncated    bool                `json:"headings_truncated,omitempty"`
 	HeaderNav            *VisualHeader       `json:"header_nav,omitempty"`
 	Media                *VisualMedia        `json:"media,omitempty"`
+	MediaItems           []VisualMedia       `json:"media_items,omitempty"`
+	MediaTotal           int                 `json:"media_total"`
+	MediaTruncated       bool                `json:"media_truncated,omitempty"`
 	Sections             []VisualSection     `json:"sections,omitempty"`
 	SectionsTotal        int                 `json:"sections_total"`
 	SectionsTruncated    bool                `json:"sections_truncated,omitempty"`
@@ -75,13 +78,26 @@ type VisualHeader struct {
 // there is none. Occluded reports a hit-test at the box center, which is how a
 // fixed consent panel over the hero becomes visible in the receipt.
 type VisualMedia struct {
-	State      string      `json:"state"`
-	Tag        string      `json:"tag,omitempty"`
-	Rect       *VisualRect `json:"rect,omitempty"`
-	ReadyState string      `json:"ready_state,omitempty"`
-	Playback   string      `json:"playback,omitempty"`
-	Muted      bool        `json:"muted,omitempty"`
-	Occluded   bool        `json:"occluded,omitempty"`
+	State          string           `json:"state"`
+	Tag            string           `json:"tag,omitempty"`
+	Rect           *VisualRect      `json:"rect,omitempty"`
+	ReadyState     string           `json:"ready_state,omitempty"`
+	Playback       string           `json:"playback,omitempty"`
+	Muted          bool             `json:"muted,omitempty"`
+	Occluded       bool             `json:"occluded,omitempty"`
+	Intrinsic      *VisualIntrinsic `json:"intrinsic,omitempty"`
+	ObjectFit      string           `json:"object_fit,omitempty"`
+	ObjectPosition string           `json:"object_position,omitempty"`
+	// Clipping is clipped/unclipped/unknown; VisibleBounds is present only
+	// when the clipping intersection could be measured.
+	Clipping      string      `json:"clipping,omitempty"`
+	VisibleBounds *VisualRect `json:"visible_bounds,omitempty"`
+}
+
+// VisualIntrinsic is the natural media size when metadata exposes it.
+type VisualIntrinsic struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // VisualSection is one primary rendered section in document order. The ordinal
@@ -123,6 +139,7 @@ type VisualLayoutLimits struct {
 	Sections        int `json:"sections"`
 	Assets          int `json:"assets"`
 	AssetPlacements int `json:"asset_placements"`
+	Media           int `json:"media"`
 }
 
 // collectVisualLayout samples the rendered frame with one awaited evaluation.
@@ -148,6 +165,9 @@ func collectVisualLayout(ctx context.Context, cdp *cdpClient, sessionID string, 
 		HeadingsTruncated    bool            `json:"headings_truncated"`
 		HeaderNav            *VisualHeader   `json:"header_nav"`
 		Media                *VisualMedia    `json:"media"`
+		MediaItems           []VisualMedia   `json:"media_items"`
+		MediaTotal           int             `json:"media_total"`
+		MediaTruncated       bool            `json:"media_truncated"`
 		Sections             []VisualSection `json:"sections"`
 		SectionsTotal        int             `json:"sections_total"`
 		SectionsTruncated    bool            `json:"sections_truncated"`
@@ -168,6 +188,9 @@ func collectVisualLayout(ctx context.Context, cdp *cdpClient, sessionID string, 
 		HeadingsTruncated:    raw.HeadingsTruncated,
 		HeaderNav:            raw.HeaderNav,
 		Media:                raw.Media,
+		MediaItems:           raw.MediaItems,
+		MediaTotal:           raw.MediaTotal,
+		MediaTruncated:       raw.MediaTruncated,
 		Sections:             raw.Sections,
 		SectionsTotal:        raw.SectionsTotal,
 		SectionsTruncated:    raw.SectionsTruncated,
@@ -177,7 +200,7 @@ func collectVisualLayout(ctx context.Context, cdp *cdpClient, sessionID string, 
 		AssetsTruncated:      raw.AssetsTruncated,
 		Limits: &VisualLayoutLimits{
 			Headings: headingSamples, Text: layoutTextLimit,
-			Sections: samples, Assets: samples, AssetPlacements: samples,
+			Sections: samples, Assets: samples, AssetPlacements: samples, Media: samples,
 		},
 		Missing:   raw.Missing,
 		Truncated: raw.Truncated || raw.SectionsTruncated || raw.AssetsTruncated,

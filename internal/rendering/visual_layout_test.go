@@ -2,6 +2,7 @@ package rendering
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -217,9 +218,106 @@ func TestExecRendererVisualLayoutStatesMissingMedia(t *testing.T) {
 	if layout.Media == nil || layout.Media.State != "absent" {
 		t.Fatalf("media = %+v, want an explicit absent state", layout.Media)
 	}
+	if layout.MediaTotal != 0 || len(layout.MediaItems) != 0 {
+		t.Fatalf("media coverage = %d/%d, want no visible media", layout.MediaTotal, len(layout.MediaItems))
+	}
 	missing := strings.Join(layout.Missing, ",")
 	if !strings.Contains(missing, "media") {
 		t.Fatalf("missing = %v, must name media when the frame has none", layout.Missing)
+	}
+}
+
+const visualLayoutTinyWebM = "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAH9EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggHn7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiEBpAAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYimlNfL41jHY5yBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhAvrwgDgibCBILqBEpqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYimlNfL41jHY2fIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMjAwMDAwMDAwAB9DtnXD54EAo76BAACAEAMAnQEqIAASAABHCIWFiIWEiAICAnWqA/gD+gIIWQy9AP79bvP/45k3MMT/jm3/8WE8DijI//FRABxTu2uRu4+zgQC3iveBAfGCAZ/wgQM="
+
+// visualLayoutMediaCropPage reproduces the reported crop ambiguity: two muted
+// videos from the same synthetic source, one cropped inside its own box with
+// object-fit: cover and an off-center position, the other oversized inside an
+// overflow: hidden wrapper with object-fit: contain.
+func visualLayoutMediaCropPage(t *testing.T) *httptest.Server {
+	t.Helper()
+	webm, err := base64.StdEncoding.DecodeString(visualLayoutTinyWebM)
+	if err != nil {
+		t.Fatalf("decode tiny webm: %v", err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/media.webm" {
+			w.Header().Set("Content-Type", "video/webm")
+			_, _ = w.Write(webm)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html><html><head><style>
+body{margin:0}
+.cover-wrap{width:200px;height:320px}
+.cover-wrap video{width:180px;height:300px;object-fit:cover;object-position:75% 20%}
+.clip-wrap{width:220px;height:120px;overflow:hidden}
+.clip-wrap video{width:400px;height:160px;object-fit:contain}
+</style></head><body>
+<div class="cover-wrap"><video muted autoplay loop playsinline preload="auto" src="/media.webm"></video></div>
+<div class="clip-wrap"><video muted autoplay loop playsinline preload="auto" src="/media.webm"></video></div>
+<video id="no-metadata" muted preload="none" style="width:120px;height:80px"></video>
+</body></html>`))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func TestExecRendererVisualLayoutReportsEffectiveVideoCrop(t *testing.T) {
+	browserPath := runnableBrowserOrSkip(t)
+	server := visualLayoutMediaCropPage(t)
+	renderer := testRenderer(browserPath, 60*time.Second)
+	for _, testCase := range []struct {
+		width  int
+		height int
+	}{
+		{width: 390, height: 844},
+		{width: 1440, height: 900},
+	} {
+		t.Run(fmt.Sprintf("%dx%d", testCase.width, testCase.height), func(t *testing.T) {
+			page, err := renderer.Render(context.Background(), Request{
+				URL:     server.URL,
+				Timeout: 60 * time.Second,
+				Visual: VisualRequest{
+					Mode:           VisualViewport,
+					Dir:            t.TempDir(),
+					Annotate:       VisualAnnotateOff,
+					ViewportWidth:  testCase.width,
+					ViewportHeight: testCase.height,
+					Layout:         true,
+				},
+			})
+			if err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			layout := page.Visual.Layout
+			if layout == nil || layout.MediaTotal != 3 || len(layout.MediaItems) != 3 {
+				t.Fatalf("media coverage total=%d items=%d, want three visible media", layout.MediaTotal, len(layout.MediaItems))
+			}
+			cover := layout.MediaItems[0]
+			cropped := layout.MediaItems[1]
+			noMetadata := layout.MediaItems[2]
+			if cover.ObjectFit != "cover" || cover.ObjectPosition == "" || cover.Clipping != "unclipped" || cover.VisibleBounds == nil {
+				t.Fatalf("cover media = %+v, want cover position and unclipped visible bounds", cover)
+			}
+			if cover.Intrinsic == nil || cover.Intrinsic.Width != 32 || cover.Intrinsic.Height != 18 {
+				t.Fatalf("cover intrinsic = %+v, want the synthetic source dimensions 32x18", cover.Intrinsic)
+			}
+			if cover.Playback != "playing" || cropped.Playback != "playing" || !cover.Muted || !cropped.Muted {
+				t.Fatalf("playback cover=%+v cropped=%+v, want both muted videos playing while crops differ", cover, cropped)
+			}
+			if cropped.ObjectFit != "contain" || cropped.Clipping != "clipped" || cropped.VisibleBounds == nil {
+				t.Fatalf("cropped media = %+v, want contain and clipped bounds", cropped)
+			}
+			if cropped.Rect == nil || cropped.Rect.Width <= cropped.VisibleBounds.Width || cropped.Rect.Height <= cropped.VisibleBounds.Height {
+				t.Fatalf("cropped rect = %+v visible=%+v, want oversized element clipped to the wrapper", cropped.Rect, cropped.VisibleBounds)
+			}
+			if cover.ObjectFit == cropped.ObjectFit || cover.Rect.Width == cropped.Rect.Width {
+				t.Fatalf("cover=%+v cropped=%+v, the two cases must be distinguishable", cover, cropped)
+			}
+			if noMetadata.ReadyState != "nothing" || noMetadata.Intrinsic != nil || noMetadata.ObjectFit == "" || noMetadata.Clipping != "unclipped" {
+				t.Fatalf("no-metadata media = %+v, want unavailable intrinsic with visible crop evidence", noMetadata)
+			}
+		})
 	}
 }
 
